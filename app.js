@@ -55,6 +55,7 @@ function enterLobby(name) {
   user = name; prof = db.get('p_' + name, { coins: 500, owned: ['pulse'], eq: 'pulse', best: 0, day: '' });
   $('#auth').hidden = true; $('#game').hidden = true; $('#lobby').hidden = false;
   tab('home'); render();
+  ensure3D().then(() => Object.values(GUN).forEach(d => model(d.f).catch(() => {}))).catch(() => {});
 }
 function tab(t) {
   $$('.pane').forEach(p => p.hidden = p.id !== 't-' + t);
@@ -95,28 +96,55 @@ $('#sens').oninput = e => { db.set('sens', +e.target.value); $('#sv').textConten
 $('#set-close').onclick = () => $('#set').hidden = true;
 $('#logout').onclick = () => { localStorage.removeItem('session'); location.reload(); };
 
-/* ---------- 3D (Three.js) ---------- */
-let THREE, GLTFLoader, SU, S = null, V = null; const cache = {};
-async function ensure3D() {
-  if (THREE) return;
-  THREE = await import('three'); ({ GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')); SU = await import('three/addons/utils/SkeletonUtils.js');
+/* ---------- synth sound (koi audio file nahi) ---------- */
+let AC = null, buzz = null;
+function audioInit() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume(); } catch {} }
+function beep(f0, f1, dur, type = 'square', vol = .15) {
+  if (!AC) return; const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur);
 }
+function noise(dur, vol = .3, fq = 1200) {
+  if (!AC) return; const n = Math.floor(AC.sampleRate * dur), b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); f.type = 'lowpass'; f.frequency.value = fq; g.gain.value = vol;
+  s.buffer = b; s.connect(f).connect(g).connect(AC.destination); s.start();
+}
+const sfx = {
+  shot: () => { noise(.12, .35, 2600); beep(240, 60, .1, 'sawtooth', .18); }, hit: () => beep(1100, 600, .05, 'square', .08),
+  boom: () => { noise(.6, .5, 700); beep(130, 30, .45, 'sawtooth', .25); }, zap: () => beep(1000, 180, .25, 'sawtooth', .07),
+  charge: () => beep(300, 1400, .6, 'sine', .06), hurt: () => { noise(.18, .4, 500); beep(160, 70, .2, 'square', .15); },
+  reload: () => { beep(320, 320, .04, 'square', .08); setTimeout(() => beep(520, 520, .05, 'square', .08), 800); }
+};
+function buzzStart() {
+  if (!AC || buzz) return; const o = AC.createOscillator(), o2 = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain();
+  o.type = 'sawtooth'; o.frequency.value = 96; o2.type = 'sawtooth'; o2.frequency.value = 101; f.type = 'lowpass'; f.frequency.value = 520; g.gain.value = 0;
+  o.connect(f); o2.connect(f); f.connect(g).connect(AC.destination); o.start(); o2.start(); buzz = { o, o2, g };
+}
+function buzzStop() { if (buzz) { try { buzz.o.stop(); buzz.o2.stop(); } catch {} buzz = null; } }
+
+/* ---------- 3D (Three.js) ---------- */
+let THREE, GLTFLoader, RoomEnv, S = null, V = null, p3d = null; const cache = {};
+const ensure3D = () => p3d || (p3d = (async () => {
+  THREE = await import('three'); ({ GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'));
+  ({ RoomEnvironment: RoomEnv } = await import('three/addons/environments/RoomEnvironment.js'));
+})());
 async function model(u) { return cache[u] || (cache[u] = await new GLTFLoader().loadAsync(u)); }
-/* gun files: models/ mein apna .glb daalo aur yahan f badlo. Dono guns CC0 (Quaternius), muzzle +X par hona chahiye */
+/* gun files: models/ mein apna .glb daalo aur yahan f badlo (muzzle +X par ho). Dono CC0 (Quaternius) */
 const GUN = {
-  pulse: { f: 'models/Pistol_3.gltf', len: .34, pos: [.1, -.13, -.34] },
-  arc: { f: 'models/AR_1.gltf', len: .85, pos: [.11, -.16, -.5] },
-  rail: { f: 'models/AR_1.gltf', len: 1.05, pos: [.11, -.17, -.58], tint: '#7a6aa8' }
+  pulse: { f: 'models/Pistol_3.gltf', len: .26, pos: [.05, -.115, -.4] },
+  arc: { f: 'models/AR_1.gltf', len: .68, pos: [.06, -.13, -.55] },
+  rail: { f: 'models/AR_1.gltf', len: .85, pos: [.06, -.14, -.6], tint: '#7a6aa8' }
 };
 async function gunObj(id) {
   const d = GUN[id], g = (await model(d.f)).scene.clone(true);
-  g.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); if (d.tint) m.material.color.lerp(new THREE.Color(d.tint), .55); } });
+  g.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.frustumCulled = false; if (d.tint) m.material.color.lerp(new THREE.Color(d.tint), .55); } });
   const box = new THREE.Box3().setFromObject(g), sz = box.getSize(new THREE.Vector3());
   g.position.copy(box.getCenter(new THREE.Vector3())).negate();
   const pivot = new THREE.Group(); pivot.add(g); pivot.scale.setScalar(d.len / sz.x); pivot.rotation.y = Math.PI / 2;
   const holder = new THREE.Group(); holder.add(pivot);
-  const fl = new THREE.Mesh(new THREE.SphereGeometry(.035, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffd27a })); fl.position.set(0, .02, -d.len / 2 - .03); fl.visible = false; holder.add(fl); holder.userData.flash = fl;
-  return holder;
+  const fl = new THREE.Mesh(new THREE.SphereGeometry(.035, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffd27a })); fl.position.set(0, .02, -d.len / 2 - .03); fl.visible = false;
+  holder.add(fl); holder.userData.flash = fl; return holder;
 }
 async function showWeapon(w) {
   try { await ensure3D(); } catch { $('#wsvg').innerHTML = gunSVG(w); return; }
@@ -130,8 +158,7 @@ async function showWeapon(w) {
       requestAnimationFrame(spin);
       if (!V.g || $('#lobby').hidden || $('#t-home').hidden) return;
       const w = c.clientWidth, h = c.clientHeight; if (!w) return;
-      V.r.setSize(w, h, false); ca.aspect = w / h; ca.updateProjectionMatrix();
-      V.g.rotation.y += .01; V.r.render(sc, ca);
+      V.r.setSize(w, h, false); ca.aspect = w / h; ca.updateProjectionMatrix(); V.g.rotation.y += .01; V.r.render(sc, ca);
     })();
   }
   const g = await gunObj(w.id); g.scale.setScalar(.9 / GUN[w.id].len); g.rotation.y = 2.2;
@@ -139,205 +166,234 @@ async function showWeapon(w) {
 }
 
 /* ---------- AR game ---------- */
-const cam = $('#cam'), cv = $('#fx'), ctx = cv.getContext('2d'), R = Math.PI / 180;
-let G = null, stream = null, geoId = null, raf = 0, W = 0, H = 0, held = false, hfov = 70;
-const O = { heading: 0, pitch: 0, th: 0, tp: 0, rh: null, rp: null, got: false };
+const cam = $('#cam'), $g = $('#game'), R = Math.PI / 180;
+let G = null, stream = null, geoId = null, W = 0, H = 0, held = false;
+const O = { heading: 0, pitch: 0, got: false, q: null };
 const rnd = (a, b) => a + Math.random() * (b - a);
 const norm = a => ((a + 540) % 360) - 180;
 const wp = () => WEAPONS.find(w => w.id === prof.eq);
-const mySens = () => sens() * (G && G.ads ? 0.5 : 1);
+const D = {}, TV = new Array(0), pop = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
 
-$('#m-solo').onclick = () => { $('#lobby').hidden = true; $('#game').hidden = false; $('#brief').hidden = false; $('#over').hidden = $('#pausem').hidden = $('#hud').hidden = true; $('#brief-err').textContent = ''; };
-const leave = () => { stopGame(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); enterLobby(user); };
+$('#m-solo').onclick = () => { $('#lobby').hidden = true; $g.hidden = false; $('#brief').hidden = false; $('#over').hidden = $('#pausem').hidden = $('#hud').hidden = true; $('#brief-err').textContent = ''; };
+const leave = () => { if (G) G.leaving = true; stopGame(); enterLobby(user); };
 $('#brief-back').onclick = $('#over-back').onclick = $('#end').onclick = leave;
 $('#pause').onclick = () => { G.paused = true; $('#pausem').hidden = false; };
-$('#resume').onclick = () => { G.paused = false; G.t = performance.now(); $('#pausem').hidden = true; };
+$('#resume').onclick = () => { G.paused = false; G.last = 0; $('#pausem').hidden = true; };
 
 $('#begin').onclick = async () => {
-  const err = $('#brief-err'); err.textContent = '';
+  const err = $('#brief-err'); err.textContent = ''; audioInit();
+  let xr = false; try { xr = !!(navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')); } catch {}
+  try { await ensure3D(); await Promise.all(Object.values(GUN).map(d => model(d.f))); initScene(); }
+  catch { err.textContent = 'Game files load nahi hue. Internet check karo aur models folder upload hua ya nahi dekho.'; return; }
+  if (xr) { /* asli AR: ARCore tracking, camera browser khud dikhata hai (sabse smooth) */
+    try {
+      const ses = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: ['dom-overlay'], domOverlay: { root: $g } });
+      S.r.xr.enabled = true; S.r.xr.setReferenceSpaceType('local'); S.r.xr.setFramebufferScaleFactor(.85); await S.r.xr.setSession(ses);
+      ses.addEventListener('end', () => { if (G && !G.leaving) leave(); });
+      $g.classList.add('xr'); $('#brief').hidden = true; $('#hud').hidden = false; watchGeo(); startRound(true); return;
+    } catch { S.r.xr.enabled = false; err.textContent = 'AR mode nahi chala, camera mode se chala raha hu.'; }
+  }
   try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch {}
   try {
-    if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission &&
-        (await DeviceOrientationEvent.requestPermission()) !== 'granted') throw 0;
+    if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission && (await DeviceOrientationEvent.requestPermission()) !== 'granted') throw 0;
   } catch { err.textContent = 'Motion permission nahi mili. Drag karke ghoom sakte ho.'; }
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-    cam.srcObject = stream; await cam.play();
-  } catch { err.textContent = 'Camera nahi khula. Browser settings mein camera allow karo (HTTPS zaroori hai).'; return; }
-  err.textContent = 'Models load ho rahe hain...';
-  try { await ensure3D(); await model('models/soldier.glb'); await Promise.all(Object.values(GUN).map(d => model(d.f))); initScene(); }
-  catch { err.textContent = 'Models load nahi hue. Internet check karo aur models folder upload hua ya nahi dekho.'; return; }
-  err.textContent = '';
-  if (navigator.geolocation) geoId = navigator.geolocation.watchPosition(onGeo, () => {}, { enableHighAccuracy: true });
-  addEventListener('deviceorientationabsolute', onOri, true); addEventListener('deviceorientation', onOri, true);
-  $('#brief').hidden = true; $('#hud').hidden = false; resize(); startRound();
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }); cam.srcObject = stream; await cam.play(); }
+  catch { err.textContent = 'Camera nahi khula. Browser settings mein camera allow karo (HTTPS zaroori hai).'; return; }
+  watchGeo(); addEventListener('deviceorientation', onOri, true); /* sirf relative event: absolute ke saath mix karne se aim kaampta tha */
+  $('#brief').hidden = true; $('#hud').hidden = false; resize(); startRound(false);
 };
-$('#again').onclick = () => { $('#over').hidden = true; startRound(); };
+$('#again').onclick = () => { $('#over').hidden = true; startRound(G && G.xr); };
+function watchGeo() { if (navigator.geolocation) geoId = navigator.geolocation.watchPosition(p => { if (G) G.fastGeo = (p.coords.speed || 0) > 2.5; }, () => {}, { enableHighAccuracy: true }); }
 
-function onGeo(p) { if (G) { G.fast = (p.coords.speed || 0) > 2.5; $('#warn').hidden = !G.fast; } }
-/* camera device ke -Z par dekhta hai, to landscape/portrait se farq nahi padta */
+/* phone ki asli 3D rotation (roll samet): three.js DeviceOrientationControls wala tareeka */
 function onOri(e) {
-  if (e.alpha == null) return; O.got = true;
-  const a = e.alpha * R, b = e.beta * R, g = e.gamma * R;
-  const x = -Math.sin(g), y = Math.cos(g) * Math.sin(b), z = -Math.cos(g) * Math.cos(b);
-  const hd = Math.atan2(x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)) / R;
-  const pt = Math.asin(Math.max(-1, Math.min(1, z))) / R;
-  if (O.rh == null) { O.rh = hd; O.rp = pt; }
-  const s = mySens();
-  O.th += norm(hd - O.rh) * s; O.tp = Math.max(-70, Math.min(70, O.tp + (pt - O.rp) * s));
-  O.rh = hd; O.rp = pt;
+  if (e.alpha == null || !S) return; O.got = true;
+  const EU = S.eu, a = e.alpha * R, b = e.beta * R, g = e.gamma * R, o = (screen.orientation ? screen.orientation.angle : 0) * R;
+  EU.set(b, a, -g, 'YXZ'); O.q.setFromEuler(EU).multiply(S.q1).multiply(S.q0.setFromAxisAngle(S.zee, -o));
 }
-let last = null;
-cv.addEventListener('pointerdown', e => { last = e; });
-cv.addEventListener('pointermove', e => {
+let last = null; const gl = $('#gl');
+gl.addEventListener('pointerdown', e => { last = e; });
+gl.addEventListener('pointermove', e => {
   if (!last || O.got) return;
-  O.th -= (e.clientX - last.clientX) * 0.2 * mySens(); O.tp = Math.max(-70, Math.min(70, O.tp + (e.clientY - last.clientY) * 0.2 * mySens())); last = e;
+  O.heading -= (e.clientX - last.clientX) * .2 * sens(); O.pitch = Math.max(-70, Math.min(70, O.pitch + (e.clientY - last.clientY) * .2 * sens())); last = e;
 });
 addEventListener('pointerup', () => { last = null; held = false; });
 addEventListener('resize', resize);
 function resize() {
-  const d = devicePixelRatio || 1; W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
-  if (S) { S.r.setPixelRatio(Math.min(d, 2)); S.r.setSize(W, H, false); S.ca.aspect = S.gc.aspect = W / H; S.gc.updateProjectionMatrix(); }
+  W = innerWidth; H = innerHeight; if (!S || (G && G.xr)) return;
+  S.r.setSize(W, H, false); S.ca.aspect = W / H; S.ca.fov = 2 * Math.atan(Math.tan(35 * R) * H / W) / R; S.ca.updateProjectionMatrix();
 }
 function initScene() {
   if (S) return;
-  const r = new THREE.WebGLRenderer({ canvas: $('#gl'), alpha: true, antialias: true }); r.autoClear = false;
-  const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x5a6470, 1.5));
-  const dl = new THREE.DirectionalLight(0xfff0dc, 2); dl.position.set(3, 6, 2); sc.add(dl);
-  const ca = new THREE.PerspectiveCamera(60, 1, .05, 100); ca.rotation.order = 'YXZ';
-  const gs = new THREE.Scene(); gs.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.9));
-  const gd = new THREE.DirectionalLight(0xffffff, 2.4); gd.position.set(1, 2, 2); gs.add(gd);
-  const gc = new THREE.PerspectiveCamera(50, 1, .01, 5);
-  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
-  const gr = x.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
-  S = { r, sc, ca, gs, gc, tex: new THREE.CanvasTexture(c), ray: new THREE.Raycaster(), gun: null };
+  const r = new THREE.WebGLRenderer({ canvas: gl, alpha: true, antialias: false, powerPreference: 'high-performance' });
+  r.setClearColor(0, 0); r.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  const sc = new THREE.Scene(); sc.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnv(), .04).texture;
+  const dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(3, 6, 2); sc.add(dl);
+  const ca = new THREE.PerspectiveCamera(60, 1, .05, 120); sc.add(ca);
+  S = { r, sc, ca, ray: new THREE.Raycaster(), gun: null, bursts: [], bolts: [], eu: new THREE.Euler(), q0: new THREE.Quaternion(), zee: new THREE.Vector3(0, 0, 1),
+        q1: new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), v: new THREE.Vector3(), fw: new THREE.Vector3(), tv: new THREE.Vector3() };
+  O.q = new THREE.Quaternion();
+  const T = THREE;
+  D.carbon = new T.MeshStandardMaterial({ color: 0x101316, metalness: .75, roughness: .38 }); D.metal = new T.MeshStandardMaterial({ color: 0x6b7580, metalness: .9, roughness: .25 });
+  D.blade = new T.MeshStandardMaterial({ color: 0x0a0a0a, roughness: .6 }); D.disc = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .09, side: T.DoubleSide, depthWrite: false });
+  D.red = new T.MeshBasicMaterial({ color: 0xff2a1a }); D.green = new T.MeshBasicMaterial({ color: 0x20ff70 }); D.hid = new T.MeshBasicMaterial({ visible: false });
+  D.geo = { body: new T.BoxGeometry(.36, .07, .24), top: new T.SphereGeometry(.15, 14, 8), arm: new T.BoxGeometry(.453, .022, .04), motor: new T.CylinderGeometry(.045, .05, .06, 10),
+    blade: new T.BoxGeometry(.36, .006, .035), disc: new T.CircleGeometry(.19, 20), gim: new T.SphereGeometry(.05, 10, 8), lens: new T.SphereGeometry(.022, 8, 6),
+    led: new T.SphereGeometry(.014, 6, 4), barrel: new T.CylinderGeometry(.016, .016, .2, 8), prox: new T.SphereGeometry(.4, 8, 6) };
+  D.bolt = new T.CylinderGeometry(.025, .025, .7, 6).rotateX(Math.PI / 2); D.boltM = new T.MeshBasicMaterial({ color: 0xff3a2a });
+  for (let i = 0; i < 4; i++) {
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(new Float32Array(36 * 3), 3));
+    const pts = new T.Points(geo, new T.PointsMaterial({ color: 0xffa040, size: .16, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
+    const fl = new T.Mesh(new T.SphereGeometry(1, 12, 8), new T.MeshBasicMaterial({ color: 0xffd080, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
+    pts.visible = fl.visible = false; pts.frustumCulled = false; sc.add(pts, fl);
+    S.bursts.push({ pts, fl, vel: Array.from({ length: 36 }, () => new T.Vector3()), life: 0 });
+  }
 }
-function addBot() {
-  const src = cache['models/soldier.glb'], obj = SU.clone(src.scene), grp = new THREE.Group();
-  obj.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.frustumCulled = false; } });
-  grp.add(obj); /* model pehle se 1.83 m ka hai, scale 1 rakhna hai */
-  const az = rnd(-150, 150), d = rnd(18, 24), a = (O.heading + az) * R;
-  grp.position.set(Math.sin(a) * d, -1.5, -Math.cos(a) * d);
-  const mixer = new THREE.AnimationMixer(obj), acts = {};
-  for (const c of src.animations) acts[c.name] = mixer.clipAction(c);
-  (acts.Walk || acts.Run).play();
-  const prox = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.9, 1), new THREE.MeshBasicMaterial({ visible: false })); prox.position.y = .95; grp.add(prox);
-  const sh = new THREE.Mesh(new THREE.CircleGeometry(.7, 24), new THREE.MeshBasicMaterial({ map: S.tex, transparent: true, depthWrite: false }));
-  sh.rotation.x = -Math.PI / 2; sh.position.y = .02; grp.add(sh);
-  S.sc.add(grp);
-  G.bots.push({ g: grp, obj, mixer, acts, prox, hp: 100, state: 'walk', stop: rnd(9, 12), cd: rnd(3, 5), dead: 0, hurt: 0, az: O.heading + az });
+function makeDrone() {
+  const T = THREE, g = new T.Group(), shell = D.metal.clone(), M = (geo, mat) => new T.Mesh(geo, mat);
+  g.add(M(D.geo.body, D.carbon)); const top = M(D.geo.top, shell); top.scale.set(1.25, .4, .85); top.position.y = .045; g.add(top);
+  const rotors = [];
+  for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    const mx = sx * .34, mz = sz * .3, arm = M(D.geo.arm, D.carbon); arm.position.set(mx / 2, .01, mz / 2); arm.rotation.y = Math.atan2(-mz, mx); g.add(arm);
+    const mo = M(D.geo.motor, D.metal); mo.position.set(mx, .03, mz); g.add(mo);
+    const rg = new T.Group(); rg.position.set(mx, .07, mz); rg.add(M(D.geo.blade, D.blade)); const ds = M(D.geo.disc, D.disc); ds.rotation.x = -Math.PI / 2; ds.position.y = .004; rg.add(ds); g.add(rg); rotors.push(rg);
+    const led = M(D.geo.led, sz > 0 ? D.red : D.green); led.position.set(mx * .3, .05, mz * .4); g.add(led);
+  }
+  const gim = M(D.geo.gim, D.carbon); gim.position.set(0, -.07, .13); g.add(gim);
+  const lens = M(D.geo.lens, D.red); lens.position.set(0, -.07, .175); g.add(lens);
+  const br = M(D.geo.barrel, D.metal); br.rotation.x = Math.PI / 2; br.position.set(0, -.045, .2); g.add(br);
+  const glow = M(D.geo.lens, new T.MeshBasicMaterial({ color: 0xff2a1a })); glow.position.set(0, -.045, .31); g.add(glow);
+  const mz = new T.Object3D(); mz.position.set(0, -.045, .32); g.add(mz);
+  const prox = M(D.geo.prox, D.hid); g.add(prox); g.scale.setScalar(2.3);
+  return { g, shell, rotors, glow, mz, prox };
 }
-async function startRound() {
-  const w = wp(); O.rh = null; O.th = O.heading; O.tp = O.pitch;
-  if (G) for (const b of G.bots) S.sc.remove(b.g);
-  G = { hp: 100, score: 0, kills: 0, wave: 1, ammo: w.mag, reload: 0, bots: [], t: performance.now(), shot: 0, spawn: 0, rec: 0, flash: 0, hit: 0, dmg: 0, dir: 0, lastDmg: 0, fast: false, over: false, paused: false, ads: false, ready: false };
-  if (S.gun) S.gs.remove(S.gun); S.gun = await gunObj(w.id); S.gs.add(S.gun); G.ready = true;
-  $('#aim').classList.remove('on'); $('#warn').hidden = true; cancelAnimationFrame(raf); loop(G.t);
+function addDrone() {
+  const P = S.ca.position; S.ca.getWorldDirection(S.fw);
+  const o = makeDrone(); Object.assign(o, { hp: 60, th: Math.atan2(S.fw.z, S.fw.x) + rnd(-1.7, 1.7), rad: rnd(15, 21), R: rnd(5.5, 8), spin: rnd(.12, .24) * (Math.random() < .5 ? -1 : 1),
+    h: rnd(-.2, 1.6), ph: rnd(0, 6), cd: rnd(2.5, 4), wind: 0, hurt: 0, prev: new THREE.Vector3() });
+  o.g.position.set(P.x + Math.cos(o.th) * o.rad, P.y + o.h, P.z + Math.sin(o.th) * o.rad); o.prev.copy(o.g.position);
+  S.sc.add(o.g); G.drones.push(o);
 }
+function burst(pos) {
+  const b = S.bursts.find(b => b.life <= 0) || S.bursts[0], a = b.pts.geometry.attributes.position.array;
+  for (let i = 0; i < 36; i++) { a[i * 3] = pos.x; a[i * 3 + 1] = pos.y; a[i * 3 + 2] = pos.z; b.vel[i].set(rnd(-1, 1), rnd(-.3, 1), rnd(-1, 1)).normalize().multiplyScalar(rnd(2, 6)); }
+  b.life = .7; b.pts.visible = b.fl.visible = true; b.fl.position.copy(pos);
+}
+function fireBolt(d) {
+  const m = new THREE.Mesh(D.bolt, D.boltM); d.mz.getWorldPosition(m.position);
+  const t = S.tv.set(rnd(-1, 1), rnd(-.8, .8), rnd(-1, 1)).multiplyScalar(.9).add(S.ca.position);
+  m.userData.v = t.clone().sub(m.position).normalize().multiplyScalar(15); m.userData.o = m.position.clone(); m.lookAt(t); S.sc.add(m); S.bolts.push(m); sfx.zap();
+}
+async function startRound(xr) {
+  const w = wp(); if (G) clearWorld(); O.got = O.got && !xr;
+  G = { xr: !!xr, hp: 100, score: 0, kills: 0, wave: 1, ammo: w.mag, reload: 0, drones: [], last: 0, shot: 0, spawn: 0, rec: 0, flash: 0, lastDmg: -1e9, hudT: 0, t: 0, fast: false, fastGeo: false, over: false, paused: false, ads: false, ready: false, px: null };
+  if (S.gun) S.ca.remove(S.gun); S.gun = await gunObj(w.id); S.ca.add(S.gun); G.ready = true;
+  $('#aim').classList.remove('on'); $('#xh').classList.remove('ads'); $('#hint').textContent = ''; buzzStart(); S.r.setAnimationLoop(frame);
+}
+function clearWorld() { for (const d of G.drones) S.sc.remove(d.g); for (const b of S.bolts) S.sc.remove(b); S.bolts.length = 0; G.drones.length = 0; }
 function stopGame() {
-  cancelAnimationFrame(raf); if (G && S) for (const b of G.bots) S.sc.remove(b.g); G = null;
+  if (S) { S.r.setAnimationLoop(null); if (G) clearWorld(); const ses = S.r.xr.getSession && S.r.xr.getSession(); if (ses) ses.end().catch(() => {}); S.r.xr.enabled = false; }
+  G = null; buzzStop(); $g.classList.remove('xr');
   if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
   if (geoId != null) navigator.geolocation.clearWatch(geoId); geoId = null;
-  removeEventListener('deviceorientationabsolute', onOri, true); removeEventListener('deviceorientation', onOri, true); O.got = false;
+  removeEventListener('deviceorientation', onOri, true); O.got = false;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 function endRound() {
-  G.over = true; const earned = Math.floor(G.score / 4);
-  prof.coins += earned; prof.best = Math.max(prof.best, G.score); saveProf();
-  $('#over-t').textContent = 'Run khatam';
-  $('#over-s').textContent = 'Kills ' + G.kills + ', score ' + G.score + '. ' + earned + ' coins mile. Best score ' + prof.best + '.'; $('#over').hidden = false;
+  G.over = true; const earned = Math.floor(G.score / 4); prof.coins += earned; prof.best = Math.max(prof.best, G.score); saveProf();
+  $('#over-t').textContent = 'Run khatam'; $('#over-s').textContent = 'Drones gire ' + G.kills + ', score ' + G.score + '. ' + earned + ' coins mile. Best score ' + prof.best + '.'; $('#over').hidden = false;
 }
 function fire() {
   if (!G || !G.ready || G.over || G.paused || G.fast) return;
   const w = wp(), now = performance.now();
   if (G.reload || now - G.shot < w.rate) return;
   if (G.ammo <= 0) return reload();
-  G.shot = now; G.ammo--; G.flash = 3; G.rec = 1;
-  S.ray.setFromCamera({ x: 0, y: 0 }, S.ca);
-  const live = G.bots.filter(b => !b.dead), hit = S.ray.intersectObjects(live.map(b => b.prox), false)[0];
+  G.shot = now; G.ammo--; G.flash = 3; G.rec = G.ads ? .5 : 1; sfx.shot();
+  S.ca.getWorldDirection(S.fw); S.ray.set(S.ca.position, S.fw);
+  const hit = S.ray.intersectObjects(G.drones.map(d => d.prox), false)[0];
   if (hit) {
-    const b = live.find(b => b.prox === hit.object), head = hit.point.y - b.g.position.y > 1.55;
-    b.hp -= w.dmg * (head ? 2.5 : 1); b.hurt = .15; G.hit = 8; G.head = head;
-    if (b.hp <= 0) { b.dead = .001; G.kills++; G.score += head ? 150 : 100; G.wave = 1 + Math.floor(G.kills / 3); }
+    const d = G.drones.find(d => d.prox === hit.object), crit = hit.point.distanceTo(d.g.position) < .32;
+    d.hp -= w.dmg * (crit ? 2 : 1); d.hurt = .15; sfx.hit(); pop($('#hitm'), 'on'); $('#hitm').classList.toggle('crit', crit);
+    if (d.hp <= 0) { S.sc.remove(d.g); G.drones.splice(G.drones.indexOf(d), 1); burst(d.g.position); sfx.boom(); G.kills++; G.score += crit ? 150 : 100; G.wave = 1 + Math.floor(G.kills / 3); }
   }
   if (G.ammo <= 0) reload();
 }
-function reload() { if (G && !G.reload && G.ammo < wp().mag) G.reload = 1600; }
+function reload() { if (G && !G.reload && G.ammo < wp().mag) { G.reload = 1600; sfx.reload(); } }
 $('#fire').onpointerdown = e => { e.preventDefault(); held = true; fire(); };
 $('#reload').onclick = reload;
-$('#aim').onclick = () => { if (G) { G.ads = !G.ads; $('#aim').classList.toggle('on', G.ads); } };
+$('#aim').onclick = () => { if (G) { G.ads = !G.ads; $('#aim').classList.toggle('on', G.ads); $('#xh').classList.toggle('ads', G.ads); } };
 addEventListener('keydown', e => { if (e.code === 'Space') fire(); if (e.key === 'r') reload(); if (e.key === 'a' && G) $('#aim').click(); });
 
-function loop(t) {
-  raf = requestAnimationFrame(loop);
+function frame(time) {
   if (!G || !G.ready) return;
-  const dt = Math.min(50, t - G.t); G.t = t;
+  const dt = G.last ? Math.min(.05, (time - G.last) / 1000) : .016; G.last = time; G.t = time;
   if (!G.over && !G.paused) update(dt);
-  draw();
+  S.r.render(S.sc, S.ca);
 }
-function update(dt) {
-  const s = dt / 1000, w = wp();
-  hfov += ((G.ads ? 38 : 70) - hfov) * 0.2;
-  O.heading += (O.th - O.heading) * 0.45; O.pitch += (O.tp - O.pitch) * 0.45;
-  S.ca.rotation.set(O.pitch * R, -O.heading * R, 0);
-  S.ca.fov = 2 * Math.atan(Math.tan(hfov * R / 2) * H / W) / R; S.ca.updateProjectionMatrix();
+function update(s) {
+  const P = S.ca.position, w = wp();
+  if (!G.xr) { if (!O.got) O.q.setFromEuler(S.eu.set(O.pitch * R, -O.heading * R, 0, 'YXZ')); S.ca.quaternion.slerp(O.q, 1 - Math.exp(-s * 30)); }
+  S.ca.getWorldDirection(S.fw);
+  if (G.xr) { /* chalne ki speed ARCore position se */
+    if (!G.px) G.px = { v: P.clone(), t: G.t }; else if (G.t - G.px.t > 700) { G.fast = P.distanceTo(G.px.v) / ((G.t - G.px.t) / 1000) > 2.2; G.px.v.copy(P); G.px.t = G.t; }
+  } else G.fast = G.fastGeo;
+  $('#warn').hidden = !G.fast;
   if (held && w.rate < 200) fire();
-  if (G.reload) { G.reload -= dt; if (G.reload <= 0) { G.reload = 0; G.ammo = w.mag; } }
-  G.spawn -= s; const alive = G.bots.filter(b => !b.dead).length;
-  if (alive < Math.min(1 + G.wave, 3) && G.spawn <= 0) { addBot(); G.spawn = 5; }
-  for (const b of G.bots) {
-    b.mixer.update(s);
-    if (b.dead) {
-      b.dead += s; const k = Math.min(1, b.dead / .6); b.obj.rotation.x = -k * Math.PI / 2; b.obj.position.y = -k * .6 + (b.obj.userData.y0 ?? (b.obj.userData.y0 = b.obj.position.y)) * (1 - k);
-      if (b.dead > 3) { S.sc.remove(b.g); b.gone = true; } continue;
+  if (G.reload) { G.reload -= s * 1000; if (G.reload <= 0) { G.reload = 0; G.ammo = w.mag; } }
+  G.spawn -= s; if (G.drones.length < Math.min(1 + G.wave, 4) && G.spawn <= 0) { addDrone(); G.spawn = 4; }
+  let dmin = 99;
+  for (const d of G.drones) {
+    const pos = d.g.position, tv = S.tv; d.th += d.spin * s; d.rad = Math.max(d.R, d.rad - 4 * s);
+    tv.set(P.x + Math.cos(d.th) * d.rad, P.y + d.h + Math.sin(G.t * .0014 + d.ph) * .3, P.z + Math.sin(d.th) * d.rad);
+    d.prev.copy(pos); pos.lerp(tv, 1 - Math.exp(-2.4 * s)); const sp = pos.distanceTo(d.prev) / s;
+    d.g.lookAt(P); d.g.rotateX(Math.min(.35, .06 + sp * .045)); d.prox.scale.setScalar(G.ads ? 1.3 : 1);
+    for (const r of d.rotors) r.rotation.y += 55 * s;
+    if (d.hurt > 0) { d.hurt -= s; d.shell.emissive.setHex(d.hurt > 0 ? 0x992211 : 0); }
+    dmin = Math.min(dmin, pos.distanceTo(P));
+    if (d.rad <= d.R + .6 && !G.fast) {
+      if (d.wind > 0) { d.wind -= s; d.glow.scale.setScalar(1 + (.7 - d.wind) * 5); if (d.wind <= 0) { fireBolt(d); d.glow.scale.setScalar(1); d.cd = rnd(3.5, 6); } }
+      else { d.cd -= s; if (d.cd <= 0) { d.wind = .7; sfx.charge(); } }
     }
-    const p = b.g.position, d = Math.hypot(p.x, p.z);
-    b.g.lookAt(0, p.y, 0);
-    if (b.state === 'walk') {
-      p.x -= p.x / d * 1.3 * s; p.z -= p.z / d * 1.3 * s;
-      if (d <= b.stop) { b.state = 'aim'; b.cd = rnd(2.5, 4); if (b.acts.Idle) { b.acts.Idle.reset().play(); b.acts.Walk.crossFadeTo(b.acts.Idle, .4); } }
-    } else if (!G.fast) {
-      b.cd -= s;
-      if (b.cd <= 0) { b.cd = rnd(4, 7); if (Math.random() < .4) { G.hp -= 4; G.dmg = 12; G.lastDmg = G.t; G.dir = norm(b.az - O.heading); } }
-    }
-    if (b.hurt > 0) { b.hurt -= s; b.obj.traverse(m => { if (m.isMesh) m.material.emissive.setHex(b.hurt > 0 ? 0x661111 : 0); }); }
   }
-  G.bots = G.bots.filter(b => !b.gone);
-  G.rec *= 0.8;
+  for (let i = S.bolts.length - 1; i >= 0; i--) {
+    const m = S.bolts[i]; m.position.addScaledVector(m.userData.v, s); const dist = m.position.distanceTo(P);
+    if (dist < .6) {
+      G.hp -= 6; G.lastDmg = G.t; sfx.hurt(); if (navigator.vibrate) navigator.vibrate(60);
+      const v = m.userData.v, az = Math.atan2(-v.x, v.z) / R, cy = Math.atan2(S.fw.x, -S.fw.z) / R; $('#dmgdir').style.setProperty('--a', norm(az - cy) + 'deg');
+      pop($('#dmg'), 'on'); pop($('#dmgdir'), 'on'); S.sc.remove(m); S.bolts.splice(i, 1);
+    } else if (m.position.distanceTo(m.userData.o) > 45) { S.sc.remove(m); S.bolts.splice(i, 1); }
+  }
+  for (const b of S.bursts) if (b.life > 0) {
+    b.life -= s; const a = b.pts.geometry.attributes.position.array;
+    for (let i = 0; i < 36; i++) { const v = b.vel[i]; v.y -= 5 * s; a[i * 3] += v.x * s; a[i * 3 + 1] += v.y * s; a[i * 3 + 2] += v.z * s; }
+    b.pts.geometry.attributes.position.needsUpdate = true; b.pts.material.opacity = Math.max(0, b.life / .7); b.fl.scale.setScalar(.3 + (.7 - b.life) * 3); b.fl.material.opacity = Math.max(0, b.life / .7) * .8;
+    if (b.life <= 0) b.pts.visible = b.fl.visible = false;
+  }
+  if (buzz && AC) buzz.g.gain.setTargetAtTime(G.drones.length ? Math.min(.1, .5 / (dmin + 2)) : 0, AC.currentTime, .15);
+  G.rec *= Math.pow(.8, s * 60); if (G.flash > 0) G.flash--;
   if (G.hp < 100 && G.t - G.lastDmg > 6000) G.hp = Math.min(100, G.hp + s * 3);
+  const gun = S.gun, d0 = GUN[w.id], k = Math.min(1, 1 / (S.ca.projectionMatrix.elements[5] * .4663)), ads = G.ads ? 1 : 0, dip = G.reload ? Math.sin(Math.min(1, (1600 - G.reload) / 1600) * Math.PI) : 0;
+  gun.scale.setScalar(k); gun.position.set(d0.pos[0] * (1 - ads * .85) * k, (d0.pos[1] + ads * .05 - dip * .14) * k, d0.pos[2] * k + G.rec * .045);
+  gun.rotation.set(G.rec * .1 - dip * .7, .03, dip * .3); gun.userData.flash.visible = G.flash > 0;
   if (G.hp <= 0) endRound();
+  if (G.t - G.hudT > 100) { G.hudT = G.t; hud(); }
 }
-function drawGun() {
-  const g = S.gun, d = GUN[wp().id], ads = G.ads ? 1 : 0, dip = G.reload ? Math.sin(Math.min(1, (1600 - G.reload) / 1600) * Math.PI) : 0;
-  g.position.set(d.pos[0] * (1 - ads * .85), d.pos[1] + ads * .055 - dip * .14, d.pos[2] + G.rec * .045);
-  g.rotation.set(G.rec * .1 - dip * .7, .06, dip * .3);
-  g.userData.flash.visible = G.flash > 0;
-  S.gc.fov = G.ads ? 38 : 50; S.gc.updateProjectionMatrix();
-}
-function draw() {
-  drawGun();
-  S.r.clear(); S.r.render(S.sc, S.ca); S.r.clearDepth(); S.r.render(S.gs, S.gc);
-  ctx.clearRect(0, 0, W, H);
-  for (const b of G.bots) {
-    if (b.dead) continue;
-    const dx = norm(b.az - O.heading);
-    if (Math.abs(dx) > hfov / 2 + 4) {
-      const left = dx < 0, x = left ? 70 : W - 70; ctx.fillStyle = '#ff5a4d'; ctx.beginPath();
-      ctx.moveTo(x + (left ? -8 : 8), H / 2); ctx.lineTo(x + (left ? 8 : -8), H / 2 - 12); ctx.lineTo(x + (left ? 8 : -8), H / 2 + 12); ctx.fill();
+function hud() {
+  $('#hpnum').textContent = Math.max(0, Math.round(G.hp)); $('#hpfill').style.height = Math.max(0, G.hp) + '%';
+  $('#wave').textContent = 'Wave ' + G.wave + '   Score ' + G.score;
+  $('#ammon').textContent = G.reload ? '...' : G.ammo + '/' + wp().mag; $('#ammofill').style.height = (G.ammo / wp().mag * 100) + '%';
+  let hint = '', best = 1e9;
+  if (!G.drones.length) hint = 'Drones aa rahe hain...';
+  else {
+    for (const d of G.drones) {
+      const p = S.tv.copy(d.g.position).project(S.ca);
+      if (p.z < 1 && Math.abs(p.x) < .95 && Math.abs(p.y) < .95) { best = -1; break; }
+      const dx = d.g.position.x - S.ca.position.x, dz = d.g.position.z - S.ca.position.z, rel = norm(Math.atan2(dx, -dz) / R - Math.atan2(S.fw.x, -S.fw.z) / R);
+      if (Math.abs(rel) < best) { best = Math.abs(rel); hint = Math.abs(rel) > 130 ? 'Peeche dekho' : rel < 0 ? '‹ Left dekho' : 'Right dekho ›'; }
     }
+    if (best === -1) hint = '';
   }
-  if (G.ads) { const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.9); g.addColorStop(0, 'transparent'); g.addColorStop(1, 'rgba(0,0,0,.6)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
-  ctx.strokeStyle = '#38e0c4'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(W / 2, H / 2, G.ads ? 22 : 15, 0, 7); ctx.moveTo(W / 2 - 3, H / 2); ctx.lineTo(W / 2 + 3, H / 2); ctx.stroke();
-  if (G.flash > 0) G.flash--;
-  if (G.dmg > 0) { ctx.fillStyle = `rgba(255,30,20,${G.dmg / 40})`; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#ff3a2e'; ctx.beginPath();
-    const a = G.dir * R, cx = W / 2 + Math.sin(a) * 150, cy = H / 2 - Math.cos(a) * 110; ctx.arc(cx, cy, 10, 0, 7); ctx.fill(); G.dmg--; }
-  if (G.hit > 0) { ctx.strokeStyle = G.head ? '#ff4d4d' : '#fff'; ctx.lineWidth = 3; ctx.beginPath();
-    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { ctx.moveTo(W / 2 + a * 12, H / 2 + b * 12); ctx.lineTo(W / 2 + a * 24, H / 2 + b * 24); }
-    ctx.stroke(); G.hit--; }
-  const w = wp();
-  $('#hpnum').textContent = Math.max(0, G.hp); $('#hpfill').style.height = Math.max(0, G.hp) + '%';
-  const nb = G.bots.filter(b => !b.dead).map(b => Math.round(Math.hypot(b.g.position.x, b.g.position.z)));
-  $('#wave').textContent = 'Wave ' + G.wave + '   Score ' + G.score + (nb.length ? '   Dushman ' + Math.min(...nb) + ' m' : '   Dushman aa rahe hain...');
-  $('#ammon').textContent = G.reload ? '...' : G.ammo + '/' + w.mag; $('#ammofill').style.height = (G.ammo / w.mag * 100) + '%';
+  $('#hint').textContent = hint;
 }
 
 const s0 = db.get('session', null);

@@ -47,7 +47,7 @@ button.ghost{background:transparent}
 .item button{width:100%}
 /* game */
 #game{position:fixed;inset:0;padding:0;overflow:hidden;background:#000;touch-action:none;-webkit-user-select:none;user-select:none}
-#cam,#gl,#fx{position:absolute;inset:0;width:100%;height:100%}#cam{object-fit:cover}
+#cam,#gl{position:absolute;inset:0;width:100%;height:100%}#cam{object-fit:cover}
 .overlay{position:fixed;inset:0;background:rgba(4,10,24,.88);display:grid;place-items:center;padding:16px;z-index:10}
 #rot{display:none;z-index:20;text-align:center}
 @media (orientation:portrait){#game:not([hidden]) #rot{display:grid}}
@@ -70,4 +70,19 @@ button.ghost{background:transparent}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 #wsvg canvas{display:block;width:100%;aspect-ratio:2/1}
-#fx{touch-action:none}
+
+/* AR effects (DOM, GPU-friendly) */
+#game.xr{background:transparent}.xr #cam,.xr #gl,.xr #rot{display:none!important}
+#xh{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px;border:2px solid #38e0c4cc;border-radius:50%;transition:transform .15s}
+#xh::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#38e0c4;border-radius:50%}
+#xh.ads{transform:scale(.6)}
+#dmg{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(255,30,20,.6))}
+#dmg.on{animation:fade .6s ease-out}
+#dmgdir{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transform:rotate(var(--a,0deg)) translateY(-120px);border:14px solid transparent;border-bottom:24px solid #ff3a2e;margin:-14px}
+#dmgdir.on{animation:fade .9s ease-out}
+#hitm{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px;opacity:0;background:linear-gradient(45deg,transparent 46%,#fff 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,#fff 46% 54%,transparent 54%)}
+#hitm.crit{filter:drop-shadow(0 0 4px #f33) hue-rotate(0deg);background:linear-gradient(45deg,transparent 46%,#ff4d4d 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,#ff4d4d 46% 54%,transparent 54%)}
+#hitm.on{animation:fade .25s ease-out}
+#hint{position:absolute;top:46px;left:50%;transform:translateX(-50%);font-family:"Chakra Petch";font-weight:600;font-style:italic;text-shadow:0 1px 4px #000;color:#ffd7d2}
+@keyframes fade{from{opacity:1}to{opacity:0}}
+#fire,#aim,#reload{opacity:.8}

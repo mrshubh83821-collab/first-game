@@ -64,8 +64,8 @@
 <main id="game" class="screen" hidden>
   <video id="cam" playsinline muted autoplay></video>
   <canvas id="gl"></canvas>
-  <canvas id="fx"></canvas>
   <div id="hud" hidden>
+    <div id="dmg"></div><div id="dmgdir"></div><div id="xh"></div><div id="hitm"></div><div id="hint"></div>
     <button id="pause" class="round" aria-label="Pause">II</button>
     <div id="hpbar"><i id="hpfill"></i></div><span id="hpnum"></span>
     <span id="wave"></span>
@@ -92,8 +92,8 @@
 
 <div id="set" class="overlay" hidden><div class="card">
   <h2>Settings</h2>
-  <label>Aim sensitivity <output id="sv"></output><input id="sens" type="range" min="0.4" max="2.5" step="0.1"></label>
-  <p class="dim">Sust lage to badhao, tez lage to ghatao. AIM dabane par ye khud aadhi ho jaati hai.</p>
+  <label>Drag sensitivity <output id="sv"></output><input id="sens" type="range" min="0.4" max="2.5" step="0.1"></label>
+  <p class="dim">Phone par aim seedha tumhare haath ki movement se chalta hai (1:1). Ye slider sirf computer par drag-aim ke liye hai.</p>
   <button id="set-close" class="primary">Theek hai</button>
   <button id="logout" class="ghost">Logout</button>
 </div></div>
