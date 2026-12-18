@@ -47,7 +47,7 @@ button.ghost{background:transparent}
 .item button{width:100%}
 /* game */
 #game{position:fixed;inset:0;padding:0;overflow:hidden;background:#000;touch-action:none;-webkit-user-select:none;user-select:none}
-#cam,#fx{position:absolute;inset:0;width:100%;height:100%}#cam{object-fit:cover}
+#cam,#gl,#fx{position:absolute;inset:0;width:100%;height:100%}#cam{object-fit:cover}
 .overlay{position:fixed;inset:0;background:rgba(4,10,24,.88);display:grid;place-items:center;padding:16px;z-index:10}
 #rot{display:none;z-index:20;text-align:center}
 @media (orientation:portrait){#game:not([hidden]) #rot{display:grid}}
@@ -68,3 +68,6 @@ button.ghost{background:transparent}
 #ammofill{display:block;width:100%;height:100%;background:repeating-linear-gradient(0deg,#fff 0 6px,transparent 6px 9px)}
 #warn{position:absolute;top:22%;left:20%;right:20%;text-align:center;background:var(--warn);padding:10px;border-radius:6px;font-weight:500}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+#wsvg canvas{display:block;width:100%;aspect-ratio:2/1}
+#fx{touch-action:none}
