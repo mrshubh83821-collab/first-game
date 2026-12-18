@@ -6,87 +6,102 @@
 <title>Field Ops</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500&family=Chakra+Petch:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<!-- Phase 1: login + agreement -->
 <main id="auth" class="screen">
   <div class="card">
     <h1>Field Ops</h1>
     <p class="dim">Asli duniya mein khelo. Camera on, game shuru.</p>
-    <div class="tabs">
-      <button id="tab-login" class="on">Login</button>
-      <button id="tab-signup">Naya account</button>
-    </div>
+    <div class="tabs"><button id="tab-login" class="on">Login</button><button id="tab-signup">Naya account</button></div>
     <label>Username <input id="u" autocomplete="username"></label>
     <label>Password <input id="p" type="password" autocomplete="current-password"></label>
     <div id="signup-only" hidden>
       <label>Janam tithi <input id="dob" type="date"></label>
-      <label class="chk"><input id="agree" type="checkbox">
-        Meri umar 18 saal ya zyada hai. Maine <a href="#" id="terms-link">niyam aur shartein</a> padh li hain aur maanta hu.</label>
+      <label class="chk"><input id="agree" type="checkbox">Meri umar 18 saal ya zyada hai. Maine <a href="#" id="terms-link">niyam aur shartein</a> padh li hain aur maanta hu.</label>
     </div>
     <p id="auth-err" class="err" role="alert"></p>
     <button id="auth-go" class="primary">Login karo</button>
   </div>
 </main>
 
-<!-- Phase 1: lobby -->
 <main id="lobby" class="screen" hidden>
-  <header>
-    <div><strong id="who"></strong><span class="dim" id="lvl"></span></div>
-    <div class="right"><span class="coins" id="coins"></span><button id="logout" class="ghost">Logout</button></div>
-  </header>
-  <section class="modes">
-    <button class="mode live" id="m-train"><h2>Training</h2><p>Bots ke saath practice. Camera aur gyro chalenge.</p></button>
-    <button class="mode lock"><h2>Solo mission</h2><p>Phase 3 mein aayega</p></button>
-    <button class="mode lock"><h2>1v1 dost ke saath</h2><p>Phase 4 mein aayega</p></button>
-    <button class="mode lock"><h2>Multiplayer</h2><p>Phase 4 mein aayega</p></button>
+  <nav class="nav">
+    <b class="logo">FO</b>
+    <div class="tabs2">
+      <button data-t="home" class="on">Home</button><button data-t="armory">Armory</button>
+      <button data-t="stand">Standings</button><button data-t="store">Store</button>
+    </div>
+    <span class="coins" id="coins"></span>
+    <button id="gear" class="ghost" aria-label="Settings">&#9881;</button>
+  </nav>
+  <section id="t-home" class="pane">
+    <div class="hero"><h1 id="wname"></h1><div id="wsvg"></div></div>
+    <button id="play" class="play">Play</button>
   </section>
-  <section>
-    <h2>Weapon store</h2>
-    <div id="store" class="store"></div>
+  <section id="t-modes" class="pane" hidden>
+    <h1>Mode chuno</h1>
+    <div class="modes">
+      <button class="mode live" id="m-solo"><i class="art a1"></i><h2>Solo</h2></button>
+      <button class="mode lock"><i class="art a2"></i><h2>Free for all</h2><small>Jald aa raha hai</small></button>
+      <button class="mode lock"><i class="art a3"></i><h2>Teams</h2><small>Jald aa raha hai</small></button>
+    </div>
+  </section>
+  <section id="t-armory" class="pane" hidden><div id="store" class="store"></div></section>
+  <section id="t-stand" class="pane" hidden>
+    <h1>Standings</h1><p class="dim">Global leaderboard Phase 4 mein online hoga.</p>
+    <div class="item"><h2 id="st-name"></h2><p id="st-best"></p></div>
+  </section>
+  <section id="t-store" class="pane" hidden>
+    <h1>Store</h1>
+    <div class="item"><h2>Roz ke free coins</h2><p class="dim">Har din 100 coins milte hain.</p><button id="daily">100 coins lo</button></div>
+    <p class="dim">Skins aur coin packs baad ke phase mein.</p>
   </section>
 </main>
 
-<!-- Phase 2: AR training -->
 <main id="game" class="screen" hidden>
   <video id="cam" playsinline muted autoplay></video>
   <canvas id="fx"></canvas>
   <div id="hud" hidden>
-    <div class="top"><span id="h-hp"></span><span id="h-score"></span><span id="h-gps"></span></div>
-    <div class="cross"></div>
+    <button id="pause" class="round" aria-label="Pause">II</button>
+    <div id="hpbar"><i id="hpfill"></i></div><span id="hpnum"></span>
+    <span id="wave"></span>
     <div id="warn" hidden>Ruko. Chalte hue ya gaadi mein mat khelo.</div>
-    <div class="bottom">
-      <button id="reload" class="ghost">Reload</button>
-      <button id="fire">Fire</button>
-      <span id="h-ammo"></span>
-    </div>
-    <button id="exit" class="ghost exit">Bahar</button>
+    <button id="aim" class="round">AIM</button>
+    <button id="reload" class="round" aria-label="Reload">&#8635;</button>
+    <button id="fire" class="round">FIRE</button>
+    <div id="ammo"><b id="ammon"></b><div id="ammobar"><i id="ammofill"></i></div></div>
   </div>
-  <div id="brief" class="overlay">
-    <div class="card">
-      <h2>Shuru karne se pehle</h2>
-      <p>Aas-paas dekho. Sadak, seedhi, paani ya bheed ke paas mat khelo. Chalte hue camera mat dekho.</p>
-      <p class="dim">Browser camera, location aur motion ki permission maangega.</p>
-      <p id="brief-err" class="err" role="alert"></p>
-      <button id="begin" class="primary">Samajh gaya, shuru karo</button>
-      <button id="brief-back" class="ghost">Wapas</button>
-    </div>
-  </div>
-  <div id="over" class="overlay" hidden>
-    <div class="card"><h2 id="over-t"></h2><p id="over-s"></p><button id="again" class="primary">Phir khelo</button><button id="over-back" class="ghost">Lobby</button></div>
-  </div>
+  <div id="brief" class="overlay"><div class="card">
+    <h2>Shuru karne se pehle</h2>
+    <p>Aas-paas dekho. Sadak, seedhi, paani ya bheed ke paas mat khelo. Chalte hue camera mat dekho.</p>
+    <p class="dim">Phone landscape mein pakdo. Browser camera, location aur motion ki permission maangega.</p>
+    <p id="brief-err" class="err" role="alert"></p>
+    <button id="begin" class="primary">Samajh gaya, shuru karo</button>
+    <button id="brief-back" class="ghost">Wapas</button>
+  </div></div>
+  <div id="pausem" class="overlay" hidden><div class="card"><h2>Pause</h2>
+    <button id="resume" class="primary">Resume</button><button id="end" class="ghost">End run</button></div></div>
+  <div id="over" class="overlay" hidden><div class="card"><h2 id="over-t"></h2><p id="over-s"></p>
+    <button id="again" class="primary">Phir khelo</button><button id="over-back" class="ghost">Lobby</button></div></div>
+  <div id="rot" class="overlay"><div class="card"><h2>Phone ko landscape mein ghumao</h2></div></div>
 </main>
 
-<div id="terms" class="overlay" hidden>
-  <div class="card">
-    <h2>Niyam aur shartein</h2>
-    <p>1. Game sirf 18+ ke liye hai.<br>2. Khelte waqt apni aur doosron ki suraksha aapki zimmedari hai.<br>3. Private jagah ya kisi ki ijazat ke bina uski filming nahi karni.<br>4. Camera feed aapke device par hi rehta hai, server par nahi jaata.<br>5. Cheating ya misuse par account band ho sakta hai.</p>
-    <button id="terms-close" class="primary">Theek hai</button>
-  </div>
-</div>
+<div id="set" class="overlay" hidden><div class="card">
+  <h2>Settings</h2>
+  <label>Aim sensitivity <output id="sv"></output><input id="sens" type="range" min="0.4" max="2.5" step="0.1"></label>
+  <p class="dim">Sust lage to badhao, tez lage to ghatao. AIM dabane par ye khud aadhi ho jaati hai.</p>
+  <button id="set-close" class="primary">Theek hai</button>
+  <button id="logout" class="ghost">Logout</button>
+</div></div>
+
+<div id="terms" class="overlay" hidden><div class="card">
+  <h2>Niyam aur shartein</h2>
+  <p>1. Game sirf 18+ ke liye hai.<br>2. Khelte waqt apni aur doosron ki suraksha aapki zimmedari hai.<br>3. Kisi ki ijazat ke bina uski filming nahi karni.<br>4. Camera feed aapke device par hi rehta hai, server par nahi jaata.<br>5. Cheating ya misuse par account band ho sakta hai.</p>
+  <button id="terms-close" class="primary">Theek hai</button>
+</div></div>
 
 <script src="app.js"></script>
 </body>
