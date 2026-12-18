@@ -104,9 +104,9 @@ async function ensure3D() {
 async function model(u) { return cache[u] || (cache[u] = await new GLTFLoader().loadAsync(u)); }
 /* gun files: models/ mein apna .glb daalo aur yahan f badlo. Dono guns CC0 (Quaternius), muzzle +X par hona chahiye */
 const GUN = {
-  pulse: { f: 'models/Pistol_3.gltf', len: .3, pos: [.15, -.17, -.4] },
-  arc: { f: 'models/AR_1.gltf', len: .8, pos: [.17, -.2, -.55] },
-  rail: { f: 'models/AR_1.gltf', len: 1.0, pos: [.17, -.21, -.62], tint: '#7a6aa8' }
+  pulse: { f: 'models/Pistol_3.gltf', len: .34, pos: [.1, -.13, -.34] },
+  arc: { f: 'models/AR_1.gltf', len: .85, pos: [.11, -.16, -.5] },
+  rail: { f: 'models/AR_1.gltf', len: 1.05, pos: [.11, -.17, -.58], tint: '#7a6aa8' }
 };
 async function gunObj(id) {
   const d = GUN[id], g = (await model(d.f)).scene.clone(true);
@@ -215,23 +215,22 @@ function initScene() {
 function addBot() {
   const src = cache['models/soldier.glb'], obj = SU.clone(src.scene), grp = new THREE.Group();
   obj.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.frustumCulled = false; } });
-  const bx = new THREE.Box3().setFromObject(obj), k = 1.8 / (bx.max.y - bx.min.y);
-  obj.scale.setScalar(k); obj.position.y = -bx.min.y * k; grp.add(obj);
-  const az = rnd(-150, 150), d = rnd(13, 19), a = (O.heading + az) * R;
+  grp.add(obj); /* model pehle se 1.83 m ka hai, scale 1 rakhna hai */
+  const az = rnd(-150, 150), d = rnd(18, 24), a = (O.heading + az) * R;
   grp.position.set(Math.sin(a) * d, -1.5, -Math.cos(a) * d);
   const mixer = new THREE.AnimationMixer(obj), acts = {};
   for (const c of src.animations) acts[c.name] = mixer.clipAction(c);
   (acts.Walk || acts.Run).play();
-  const prox = new THREE.Mesh(new THREE.BoxGeometry(1, 1.9, .8), new THREE.MeshBasicMaterial({ visible: false })); prox.position.y = .95; grp.add(prox);
+  const prox = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.9, 1), new THREE.MeshBasicMaterial({ visible: false })); prox.position.y = .95; grp.add(prox);
   const sh = new THREE.Mesh(new THREE.CircleGeometry(.7, 24), new THREE.MeshBasicMaterial({ map: S.tex, transparent: true, depthWrite: false }));
   sh.rotation.x = -Math.PI / 2; sh.position.y = .02; grp.add(sh);
   S.sc.add(grp);
-  G.bots.push({ g: grp, obj, mixer, acts, prox, hp: 100, state: 'walk', stop: rnd(7, 10), cd: rnd(3, 5), dead: 0, hurt: 0, az: O.heading + az });
+  G.bots.push({ g: grp, obj, mixer, acts, prox, hp: 100, state: 'walk', stop: rnd(9, 12), cd: rnd(3, 5), dead: 0, hurt: 0, az: O.heading + az });
 }
 async function startRound() {
   const w = wp(); O.rh = null; O.th = O.heading; O.tp = O.pitch;
   if (G) for (const b of G.bots) S.sc.remove(b.g);
-  G = { hp: 100, score: 0, kills: 0, wave: 1, ammo: w.mag, reload: 0, bots: [], t: performance.now(), shot: 0, spawn: 0, rec: 0, flash: 0, hit: 0, dmg: 0, dir: 0, fast: false, over: false, paused: false, ads: false, ready: false };
+  G = { hp: 100, score: 0, kills: 0, wave: 1, ammo: w.mag, reload: 0, bots: [], t: performance.now(), shot: 0, spawn: 0, rec: 0, flash: 0, hit: 0, dmg: 0, dir: 0, lastDmg: 0, fast: false, over: false, paused: false, ads: false, ready: false };
   if (S.gun) S.gs.remove(S.gun); S.gun = await gunObj(w.id); S.gs.add(S.gun); G.ready = true;
   $('#aim').classList.remove('on'); $('#warn').hidden = true; cancelAnimationFrame(raf); loop(G.t);
 }
@@ -295,21 +294,22 @@ function update(dt) {
     b.g.lookAt(0, p.y, 0);
     if (b.state === 'walk') {
       p.x -= p.x / d * 1.3 * s; p.z -= p.z / d * 1.3 * s;
-      if (d <= b.stop) { b.state = 'aim'; if (b.acts.Idle) { b.acts.Idle.reset().play(); b.acts.Walk.crossFadeTo(b.acts.Idle, .4); } }
+      if (d <= b.stop) { b.state = 'aim'; b.cd = rnd(2.5, 4); if (b.acts.Idle) { b.acts.Idle.reset().play(); b.acts.Walk.crossFadeTo(b.acts.Idle, .4); } }
     } else if (!G.fast) {
       b.cd -= s;
-      if (b.cd <= 0) { b.cd = rnd(3.5, 6); if (Math.random() < .55) { G.hp -= 5; G.dmg = 12; G.dir = norm(b.az - O.heading); } }
+      if (b.cd <= 0) { b.cd = rnd(4, 7); if (Math.random() < .4) { G.hp -= 4; G.dmg = 12; G.lastDmg = G.t; G.dir = norm(b.az - O.heading); } }
     }
     if (b.hurt > 0) { b.hurt -= s; b.obj.traverse(m => { if (m.isMesh) m.material.emissive.setHex(b.hurt > 0 ? 0x661111 : 0); }); }
   }
   G.bots = G.bots.filter(b => !b.gone);
   G.rec *= 0.8;
+  if (G.hp < 100 && G.t - G.lastDmg > 6000) G.hp = Math.min(100, G.hp + s * 3);
   if (G.hp <= 0) endRound();
 }
 function drawGun() {
   const g = S.gun, d = GUN[wp().id], ads = G.ads ? 1 : 0, dip = G.reload ? Math.sin(Math.min(1, (1600 - G.reload) / 1600) * Math.PI) : 0;
   g.position.set(d.pos[0] * (1 - ads * .85), d.pos[1] + ads * .055 - dip * .14, d.pos[2] + G.rec * .045);
-  g.rotation.set(G.rec * .1 - dip * .7, 0, dip * .3);
+  g.rotation.set(G.rec * .1 - dip * .7, .06, dip * .3);
   g.userData.flash.visible = G.flash > 0;
   S.gc.fov = G.ads ? 38 : 50; S.gc.updateProjectionMatrix();
 }
@@ -335,7 +335,8 @@ function draw() {
     ctx.stroke(); G.hit--; }
   const w = wp();
   $('#hpnum').textContent = Math.max(0, G.hp); $('#hpfill').style.height = Math.max(0, G.hp) + '%';
-  $('#wave').textContent = 'Wave ' + G.wave + '   Score ' + G.score;
+  const nb = G.bots.filter(b => !b.dead).map(b => Math.round(Math.hypot(b.g.position.x, b.g.position.z)));
+  $('#wave').textContent = 'Wave ' + G.wave + '   Score ' + G.score + (nb.length ? '   Dushman ' + Math.min(...nb) + ' m' : '   Dushman aa rahe hain...');
   $('#ammon').textContent = G.reload ? '...' : G.ammo + '/' + w.mag; $('#ammofill').style.height = (G.ammo / w.mag * 100) + '%';
 }
 
