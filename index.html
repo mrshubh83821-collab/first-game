@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Field Ops</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500&family=Chakra+Petch:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Phase 1: login + agreement -->
+<main id="auth" class="screen">
+  <div class="card">
+    <h1>Field Ops</h1>
+    <p class="dim">Asli duniya mein khelo. Camera on, game shuru.</p>
+    <div class="tabs">
+      <button id="tab-login" class="on">Login</button>
+      <button id="tab-signup">Naya account</button>
+    </div>
+    <label>Username <input id="u" autocomplete="username"></label>
+    <label>Password <input id="p" type="password" autocomplete="current-password"></label>
+    <div id="signup-only" hidden>
+      <label>Janam tithi <input id="dob" type="date"></label>
+      <label class="chk"><input id="agree" type="checkbox">
+        Meri umar 18 saal ya zyada hai. Maine <a href="#" id="terms-link">niyam aur shartein</a> padh li hain aur maanta hu.</label>
+    </div>
+    <p id="auth-err" class="err" role="alert"></p>
+    <button id="auth-go" class="primary">Login karo</button>
+  </div>
+</main>
+
+<!-- Phase 1: lobby -->
+<main id="lobby" class="screen" hidden>
+  <header>
+    <div><strong id="who"></strong><span class="dim" id="lvl"></span></div>
+    <div class="right"><span class="coins" id="coins"></span><button id="logout" class="ghost">Logout</button></div>
+  </header>
+  <section class="modes">
+    <button class="mode live" id="m-train"><h2>Training</h2><p>Bots ke saath practice. Camera aur gyro chalenge.</p></button>
+    <button class="mode lock"><h2>Solo mission</h2><p>Phase 3 mein aayega</p></button>
+    <button class="mode lock"><h2>1v1 dost ke saath</h2><p>Phase 4 mein aayega</p></button>
+    <button class="mode lock"><h2>Multiplayer</h2><p>Phase 4 mein aayega</p></button>
+  </section>
+  <section>
+    <h2>Weapon store</h2>
+    <div id="store" class="store"></div>
+  </section>
+</main>
+
+<!-- Phase 2: AR training -->
+<main id="game" class="screen" hidden>
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="fx"></canvas>
+  <div id="hud" hidden>
+    <div class="top"><span id="h-hp"></span><span id="h-score"></span><span id="h-gps"></span></div>
+    <div class="cross"></div>
+    <div id="warn" hidden>Ruko. Chalte hue ya gaadi mein mat khelo.</div>
+    <div class="bottom">
+      <button id="reload" class="ghost">Reload</button>
+      <button id="fire">Fire</button>
+      <span id="h-ammo"></span>
+    </div>
+    <button id="exit" class="ghost exit">Bahar</button>
+  </div>
+  <div id="brief" class="overlay">
+    <div class="card">
+      <h2>Shuru karne se pehle</h2>
+      <p>Aas-paas dekho. Sadak, seedhi, paani ya bheed ke paas mat khelo. Chalte hue camera mat dekho.</p>
+      <p class="dim">Browser camera, location aur motion ki permission maangega.</p>
+      <p id="brief-err" class="err" role="alert"></p>
+      <button id="begin" class="primary">Samajh gaya, shuru karo</button>
+      <button id="brief-back" class="ghost">Wapas</button>
+    </div>
+  </div>
+  <div id="over" class="overlay" hidden>
+    <div class="card"><h2 id="over-t"></h2><p id="over-s"></p><button id="again" class="primary">Phir khelo</button><button id="over-back" class="ghost">Lobby</button></div>
+  </div>
+</main>
+
+<div id="terms" class="overlay" hidden>
+  <div class="card">
+    <h2>Niyam aur shartein</h2>
+    <p>1. Game sirf 18+ ke liye hai.<br>2. Khelte waqt apni aur doosron ki suraksha aapki zimmedari hai.<br>3. Private jagah ya kisi ki ijazat ke bina uski filming nahi karni.<br>4. Camera feed aapke device par hi rehta hai, server par nahi jaata.<br>5. Cheating ya misuse par account band ho sakta hai.</p>
+    <button id="terms-close" class="primary">Theek hai</button>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
