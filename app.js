@@ -12,6 +12,16 @@ const WEAPONS = [
 const gunSVG = w => { const L = [0, 90, 170][w.k];
   return `<svg viewBox="0 0 ${300 + L} 150" aria-hidden="true"><path d="M30 40h${210 + L}v36H112l-14 56H58l14-56H30z" fill="#1c2833" stroke="#4a6580" stroke-width="3"/><rect x="${220 + L}" y="40" width="30" height="10" fill="${w.c}"/><rect x="40" y="33" width="22" height="8" fill="${w.c}"/><rect x="120" y="52" width="${80 + L}" height="6" fill="#4a6580"/></svg>`; };
 let user = null, prof = null, mode = 'login';
+/* build number: lobby ke neeche-left mein dikhta hai. Ye "r5" na dikhe to browser purani files utha raha hai */
+const BUILD = 'r5';
+for (const id of ['#auth', '#lobby']) { const b = document.createElement('div'); b.textContent = 'build ' + BUILD; b.style.cssText = 'position:fixed;left:8px;bottom:4px;font:11px Barlow,sans-serif;color:#8fa6cc;opacity:.8;z-index:5;pointer-events:none'; $(id).appendChild(b); }
+function showErr(m) {
+  let bar = $('#errbar'); if (!bar) { bar = document.createElement('div'); bar.id = 'errbar'; bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99;background:#b3261e;color:#fff;font:12px/1.3 sans-serif;padding:6px 10px;max-height:30vh;overflow:auto'; document.body.appendChild(bar); }
+  bar.textContent = 'Error (' + BUILD + '): ' + m;
+}
+addEventListener('error', e => showErr((e.message || 'error') + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno));
+addEventListener('unhandledrejection', e => showErr(String(e.reason && e.reason.message || e.reason)));
+
 
 async function sha(t) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
@@ -175,9 +185,9 @@ async function showWeapon(w) {
   if (!V) {
     const c = document.createElement('canvas'); $('#wsvg').replaceChildren(c);
     const r = new THREE.WebGLRenderer({ canvas: c, alpha: true, antialias: true }); r.setPixelRatio(Math.min(devicePixelRatio, 2));
-    const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x223355, 1.7));
-    const dl = new THREE.DirectionalLight(0xffffff, 2.4); dl.position.set(2, 3, 2); sc.add(dl);
-    const ca = new THREE.PerspectiveCamera(30, 2, .1, 10); ca.position.set(0, .06, 1.15); V = { r, sc, ca, c, g: null };
+    const sc = new THREE.Scene(); sc.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnv(), .04).texture;
+    const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(2, 3, 2); sc.add(dl);
+    const ca = new THREE.PerspectiveCamera(30, 2, .1, 10); ca.position.set(0, .1, 1.0); V = { r, sc, ca, c, g: null };
     (function spin() {
       requestAnimationFrame(spin);
       if (!V.g || $('#lobby').hidden || $('#t-home').hidden) return;
@@ -185,7 +195,7 @@ async function showWeapon(w) {
       V.r.setSize(w, h, false); ca.aspect = w / h; ca.updateProjectionMatrix(); V.g.rotation.y += .01; V.r.render(sc, ca);
     })();
   }
-  const g = await gunObj(w.id, false); g.scale.setScalar(.9 / GUN[w.id].len); g.rotation.y = GUN[w.id].proc ? 1.2 : 2.2;
+  const g = await gunObj(w.id, false); g.scale.setScalar(.72 / GUN[w.id].len); g.rotation.y = GUN[w.id].proc ? 2.6 : 2.2;
   if (V.g) V.sc.remove(V.g); V.g = g; V.sc.add(g);
 }
 
