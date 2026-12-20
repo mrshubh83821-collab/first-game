@@ -14,7 +14,7 @@ const gunSVG = w => { const L = [0, 90, 170][w.k];
   return `<svg viewBox="0 0 ${300 + L} 150" aria-hidden="true"><path d="M30 40h${210 + L}v36H112l-14 56H58l14-56H30z" fill="#1c2833" stroke="#4a6580" stroke-width="3"/><rect x="${220 + L}" y="40" width="30" height="10" fill="${w.c}"/><rect x="40" y="33" width="22" height="8" fill="${w.c}"/><rect x="120" y="52" width="${80 + L}" height="6" fill="#4a6580"/></svg>`; };
 let user = null, prof = null, mode = 'login';
 /* build number: lobby ke neeche-left mein dikhta hai. Ye "r5" na dikhe to browser purani files utha raha hai */
-const BUILD = 'r8';
+const BUILD = 'r9';
 for (const id of ['#auth', '#lobby']) { const b = document.createElement('div'); b.textContent = 'build ' + BUILD; b.style.cssText = 'position:fixed;left:8px;bottom:4px;font:11px Barlow,sans-serif;color:#8fa6cc;opacity:.8;z-index:5;pointer-events:none'; $(id).appendChild(b); }
 function showErr(m) {
   let bar = $('#errbar'); if (!bar) { bar = document.createElement('div'); bar.id = 'errbar'; bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99;background:#b3261e;color:#fff;font:12px/1.3 sans-serif;padding:6px 10px;max-height:30vh;overflow:auto'; document.body.appendChild(bar); }
@@ -66,11 +66,12 @@ function enterLobby(name) {
   user = name; prof = db.get('p_' + name, { coins: 500, owned: ['pulse'], eq: 'pulse', best: 0, day: '' });
   $('#auth').hidden = true; $('#game').hidden = true; $('#lobby').hidden = false;
   tab('home'); render();
+  if (urlRoom && !net) { $('#mp-code').value = urlRoom; mpOpen('ffa'); setTimeout(joinRoom, 300); }
   ensure3D().then(() => Object.values(GUN).filter(d => d.f).forEach(d => model(d.f).catch(() => {}))).catch(() => {});
 }
 function tab(t) {
   $$('.pane').forEach(p => p.hidden = p.id !== 't-' + t);
-  $$('.tabs2 button').forEach(b => b.classList.toggle('on', b.dataset.t === t || (t === 'modes' && b.dataset.t === 'home')));
+  $$('.tabs2 button').forEach(b => b.classList.toggle('on', b.dataset.t === t || (['modes', 'mp', 'room'].includes(t) && b.dataset.t === 'home')));
 }
 $$('.tabs2 button').forEach(b => b.onclick = () => tab(b.dataset.t));
 $('#play').onclick = () => tab('modes');
@@ -300,9 +301,10 @@ const norm = a => ((a + 540) % 360) - 180;
 const wp = () => WEAPONS.find(w => w.id === prof.eq);
 const D = {}, TV = new Array(0), pop = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
 
-$('#m-solo').onclick = () => { $('#lobby').hidden = true; $g.hidden = false; $('#brief').hidden = false; $('#over').hidden = $('#pausem').hidden = $('#hud').hidden = true; $('#brief-err').textContent = ''; };
-const leave = () => { if (G) G.leaving = true; stopGame(); enterLobby(user); };
-$('#brief-back').onclick = $('#over-back').onclick = $('#end').onclick = leave;
+const openGame = t => { $('#lobby').hidden = true; $g.hidden = false; $('#brief').hidden = false; $('#over').hidden = $('#pausem').hidden = $('#mres').hidden = $('#hud').hidden = true; $('#brief-err').textContent = ''; $('#brief-t').textContent = t || 'Shuru karne se pehle'; };
+$('#m-solo').onclick = () => { netClose(); openGame(); };
+const leave = () => { if (G) G.leaving = true; stopGame(); netClose(); enterLobby(user); };
+$('#brief-back').onclick = $('#over-back').onclick = $('#end').onclick = $('#mres-back').onclick = leave;
 $('#pause').onclick = () => { G.paused = true; $('#pausem').hidden = false; };
 $('#resume').onclick = () => { G.paused = false; G.last = 0; $('#pausem').hidden = true; };
 
@@ -430,6 +432,7 @@ async function startRound(xr) {
   G = { xr: !!xr, hp: 500, queue: ['scout'], shots: 0, hits: 0, crits: 0, nextWave: 2.5, score: 0, kills: 0, wave: 1, ammo: w.mag, reload: 0, drones: [], last: 0, shot: 0, spawn: 0, rec: 0, flash: 0, lastDmg: -1e9, hudT: 0, t: 0, fast: false, fastGeo: false, over: false, paused: false, ads: false, ready: false, px: null };
   if (S.gun && S.gun.parent) S.gun.parent.remove(S.gun); S.gun = await gunObj(w.id); (G.xr ? S.ca : S.gc).add(S.gun); G.ready = true;
   $('#aim').classList.remove('on'); $('#xh').classList.remove('ads'); $('#hint').textContent = ''; buzzStart(); if (bg) bg.mode = 'game'; S.r.setAnimationLoop(frame);
+  if (net && net.inMatch) { G.hold = true; netSend({ t: 'ready' }); tryCountdown(); }
 }
 function clearWorld() { for (const d of G.drones) { S.sc.remove(d.g, d.dome); d.bar.remove(); } for (const b of S.bolts) S.sc.remove(b); S.bolts.length = 0; G.drones.length = 0; }
 function stopGame() {
@@ -452,7 +455,7 @@ function endRound() {
   $('#over').hidden = false;
 }
 function fire() {
-  if (!G || !G.ready || G.over || G.paused || G.fast) return;
+  if (!G || !G.ready || G.over || G.paused || G.fast || G.hold || G.dead) return;
   const w = wp(), now = performance.now();
   if (G.reload || now - G.shot < w.rate) return;
   if (G.ammo <= 0) return reload();
@@ -462,7 +465,7 @@ function fire() {
   if (hit) {
     const d = G.drones.find(d => d.prox === hit.object), crit = hit.point.distanceTo(d.g.position) < .32 * d.sc / 1.25; G.hits++; if (crit) G.crits++;
     d.hp -= w.dmg * (crit ? 2 : 1); d.hurt = .15; d.shield = .3; sfx.hit(crit); pop($('#hitm'), 'on'); $('#hitm').classList.toggle('crit', crit);
-    if (d.hp <= 0) { S.sc.remove(d.g, d.dome); d.bar.remove(); G.drones.splice(G.drones.indexOf(d), 1); burst(d.g.position); sfx.boom(); G.kills++; G.score += Math.round(d.t.pts * (crit ? 1.5 : 1)); }
+    if (d.hp <= 0) { S.sc.remove(d.g, d.dome); d.bar.remove(); G.drones.splice(G.drones.indexOf(d), 1); burst(d.g.position); sfx.boom(); G.kills++; G.score += Math.round(d.t.pts * (crit ? 1.5 : 1)); if (M && M.live && G.kills % 3 === 0) sabotage(); }
   }
   if (G.ammo <= 0) reload();
 }
@@ -489,8 +492,8 @@ function update(s) {
   $('#warn').hidden = !G.fast;
   if (held && w.rate < 200) fire();
   if (G.reload) { G.reload -= s * 1000; if (G.reload <= 0) { G.reload = 0; G.ammo = w.mag; } }
-  G.spawn -= s; if (G.queue.length && G.drones.length < 3 && G.spawn <= 0) { addDrone(G.queue.shift()); G.spawn = 2.5; }
-  if (!G.queue.length && !G.drones.length && !G.over) { G.nextWave -= s; if (G.nextWave <= 0) { G.wave++; G.queue = waveQueue(G.wave); G.nextWave = 2.5; pop($('#wave'), 'flash'); sfx.wave(); } }
+  G.spawn -= s; if (!G.hold && G.queue.length && G.drones.length < 3 && G.spawn <= 0) { addDrone(G.queue.shift()); G.spawn = 2.5; }
+  if (!G.hold && !G.queue.length && !G.drones.length && !G.over) { G.nextWave -= s; if (G.nextWave <= 0) { G.wave++; G.queue = waveQueue(G.wave); G.nextWave = 2.5; pop($('#wave'), 'flash'); sfx.wave(); } }
   let dmin = 99;
   for (const d of G.drones) {
     const pos = d.g.position, tv = S.tv, ks = 1 - Math.exp(-.9 * s * d.t.spd);
@@ -505,7 +508,7 @@ function update(s) {
     if (d.hurt > 0) { d.hurt -= s; d.shell.emissive.setHex(d.hurt > 0 ? 0x992211 : 0); }
     dmin = Math.min(dmin, pos.distanceTo(P));
     d.eyeMat.color.setHex(d.wind > 0 ? 0xff2a1a : d.t.eye);
-    if (d.spawn <= 0 && !G.fast) {
+    if (d.spawn <= 0 && !G.fast && !G.dead) {
       if (d.wind > 0) { d.wind -= s; if (d.wind <= 0) { fireBolt(d); d.cd = rnd(d.t.cd[0], d.t.cd[1]); } }
       else { d.cd -= s; if (d.cd <= 0) { d.wind = d.t.wind; sfx.charge(); } }
     }
@@ -548,10 +551,16 @@ function update(s) {
     if (p.z < 1 && Math.abs(x) < .92 && Math.abs(y) < .88) eg.hidden = true;
     else { const m = Math.max(Math.abs(x), Math.abs(y), .001); x = x / m * .9; y = y / m * .84; eg.hidden = false; eg.style.transform = `translate(${(x * .5 + .5) * W}px,${(-y * .5 + .5) * H}px) rotate(${Math.atan2(x, y) / R}deg)`; }
   } else eg.hidden = true;
-  if (G.hp <= 0) endRound();
+  if (G.dead) { G.down -= s; if (G.down <= 0) { G.dead = false; G.hp = 500; G.lastDmg = G.t; $('#cd').textContent = ''; } else $('#cd').textContent = 'Gir gaye! ' + Math.ceil(G.down) + 's'; }
+  else if (G.hp <= 0) { if (!M) endRound(); else if (M.live) { G.dead = true; G.down = 4; G.score = Math.max(0, G.score - 50); for (const m of S.bolts) S.sc.remove(m); S.bolts.length = 0; } }
   if (G.t - G.hudT > 100) { G.hudT = G.t; hud(); }
 }
 function hud() {
+  if (M && M.live) {
+    const rem = Math.max(0, Math.ceil((M.endAt - Date.now()) / 1000)); $('#tmr').textContent = Math.floor(rem / 60) + ':' + String(rem % 60).padStart(2, '0');
+    if (G.t - M.lastStat > 1000) { M.lastStat = G.t; netSend({ t: 'stat', score: G.score, kills: G.kills }); }
+    if (rem === 0 && !M.timeUp) { M.timeUp = true; G.hold = true; $('#cd').textContent = 'Time up!'; }
+  }
   $('#hpnum').textContent = Math.max(0, Math.round(G.hp)); $('#hpfill').style.height = Math.max(0, G.hp) / 5 + '%';
   $('#wave').textContent = 'Wave ' + G.wave + '   Score ' + G.score;
   const low = G.ammo <= Math.ceil(wp().mag * .2); $('#ammo').classList.toggle('low', low); $('#rel').hidden = !(low && !G.reload);
@@ -568,6 +577,153 @@ function hud() {
     if (best === -1) hint = '';
   }
   $('#hint').textContent = hint;
+}
+
+
+/* ---------- multiplayer: PeerJS (P2P). Room banane wala = host. Match = sabka score race, sabotage se rival par drone bhejo ---------- */
+const FMT = { ffa: { max: 8, teams: 0 }, '1v1': { max: 2, teams: 2 }, '2v2': { max: 4, teams: 2 }, '4v4': { max: 8, teams: 2 } };
+const TEAM = [null, { n: 'Neeli', c: '#4a9bff' }, { n: 'Laal', c: '#ff5a4d' }];
+let net = null, M = null; const urlRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
+const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), clampN = (v, a, b) => Math.max(a, Math.min(b, +v || 0));
+const mpErr = m => { $('#mp-err').textContent = m || ''; };
+const randCode = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join('');
+async function openPeer(id) {
+  const m = await import('peerjs'), P = m.Peer || m.default, peer = new P(id, { debug: 0, ...(window.FO_PEER || {}) });
+  return new Promise((res, rej) => { const t = setTimeout(() => rej({ type: 'timeout' }), 12000); peer.on('open', () => { clearTimeout(t); res(peer); }); peer.on('error', e => { clearTimeout(t); rej(e); }); });
+}
+function netClose() {
+  if (!net) { M = null; return; }
+  clearInterval(net.sbTimer); clearTimeout(net.readyTimer); clearTimeout(net.endTimer); clearInterval(net.cdTimer);
+  try { net.peer.destroy(); } catch {} net = null; M = null; if ($('#tmr')) { $('#tmr').textContent = ''; $('#sb').innerHTML = ''; $('#cd').textContent = ''; }
+}
+function mpOpen(f) { $('#mp-fmt').value = f; $('#mp-title').textContent = f === 'ffa' ? 'Free for all' : f === '2v2' ? 'Teams' : 'Custom match'; mpErr(''); tab('mp'); }
+$('#m-ffa').onclick = () => mpOpen('ffa'); $('#m-team').onclick = () => mpOpen('2v2'); $('#m-custom').onclick = () => mpOpen('1v1');
+$('#mp-create').onclick = createRoom; $('#mp-join').onclick = joinRoom; $('#mp-code').oninput = e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''); };
+$('#room-leave').onclick = () => { netClose(); tab('mp'); };
+$('#room-share').onclick = async () => {
+  const url = location.origin + location.pathname + '?room=' + net.code, txt = 'Field Ops match: room code ' + net.code;
+  try { if (navigator.share) await navigator.share({ title: 'Field Ops', text: txt, url }); else { await navigator.clipboard.writeText(txt + ' ' + url); $('#room-msg').textContent = 'Link copy ho gaya.'; } } catch {}
+};
+$('#room-start').onclick = () => hostStart();
+
+async function createRoom() {
+  mpErr(''); const fmt = $('#mp-fmt').value, dur = +$('#mp-dur').value; netClose();
+  try {
+    let peer, code;
+    for (let i = 0; i < 6 && !peer; i++) { code = randCode(); try { peer = await openPeer('fieldops-' + code); } catch (e) { if (e.type !== 'unavailable-id') throw e; } }
+    if (!peer) throw { type: 'unavailable-id' };
+    net = { host: true, peer, code, id: peer.id, conns: {}, room: { code, fmt, dur, phase: 'lobby', players: {} } };
+    peer.on('connection', c => { c.on('data', m => hostMsg(c, m)); c.on('close', () => hostDrop(c.peer)); c.on('error', () => hostDrop(c.peer)); });
+    hostAdd(net.id, user); hostRoom(); tab('room');
+  } catch (e) { mpErr('Room nahi ban paya (' + (e.type || e.message || 'error') + '). Internet check karo ya thodi der baad try karo.'); netClose(); }
+}
+async function joinRoom() {
+  mpErr(''); const code = $('#mp-code').value.trim().toUpperCase(); if (code.length < 4) return mpErr('Room code daalo.'); netClose();
+  try {
+    const peer = await openPeer(), conn = peer.connect('fieldops-' + code, { reliable: true });
+    await new Promise((res, rej) => { const t = setTimeout(() => rej('timeout'), 12000); conn.on('open', () => { clearTimeout(t); res(); }); conn.on('error', e => { clearTimeout(t); rej(e); }); peer.on('error', e => { clearTimeout(t); rej(e); }); });
+    net = { host: false, peer, conn, code, id: peer.id, room: null };
+    conn.on('data', clientMsg); conn.on('close', hostGone); conn.send({ t: 'hello', name: user });
+  } catch (e) { mpErr('Room nahi mila ya connect nahi hua. Code check karo, aur dono ek hi WiFi par try karo.'); netClose(); }
+}
+function netSend(m) { if (!net) return; if (net.host) hostMsg({ peer: net.id }, m); else try { net.conn.send(m); } catch {} }
+function hostBcast(m) { for (const c of Object.values(net.conns)) try { c.send(m); } catch {} clientMsg(m); }
+function hostRoom() { hostBcast({ t: 'room', room: net.room }); }
+const teamCount = t => Object.values(net.room.players).filter(p => p.team === t).length;
+function hostAdd(id, name) {
+  const r = net.room, f = FMT[r.fmt]; let team = 0; if (f.teams) team = teamCount(1) <= teamCount(2) ? 1 : 2;
+  r.players[id] = { id, name: String(name || 'Player').slice(0, 16), team, score: 0, kills: 0, ready: false };
+}
+function hostDrop(id) {
+  if (!net || !net.host || !net.room.players[id]) return; delete net.room.players[id]; delete net.conns[id];
+  if (net.room.phase === 'lobby') hostRoom(); else { hostCheckReady(); }
+}
+function hostMsg(c, m) {
+  if (!net || !net.host || !m || typeof m !== 'object') return; const id = c.peer, r = net.room, f = FMT[r.fmt];
+  if (m.t === 'hello') {
+    if (r.phase !== 'lobby') return c.send({ t: 'err', m: 'Match shuru ho chuka hai.' });
+    if (Object.keys(r.players).length >= f.max) return c.send({ t: 'err', m: 'Room full hai.' });
+    net.conns[id] = c; hostAdd(id, m.name); hostRoom(); return;
+  }
+  const p = r.players[id]; if (!p) return;
+  if (m.t === 'team' && r.phase === 'lobby' && f.teams && (m.team === 1 || m.team === 2) && p.team !== m.team && teamCount(m.team) < f.max / 2) { p.team = m.team; hostRoom(); }
+  else if (m.t === 'ready' && r.phase === 'brief') { p.ready = true; hostCheckReady(); }
+  else if (m.t === 'stat' && r.phase === 'play') { p.score = clampN(m.score, 0, 1e6); p.kills = clampN(m.kills, 0, 1e5); }
+  else if (m.t === 'send' && r.phase === 'play' && r.players[m.to] && (m.type === 'swift' || m.type === 'heavy')) {
+    const msg = { t: 'sab', type: m.type, from: p.name }; if (m.to === net.id) clientMsg(msg); else try { net.conns[m.to].send(msg); } catch {}
+  }
+}
+function hostStart() {
+  const r = net.room, ps = Object.values(r.players), f = FMT[r.fmt], msg = $('#room-msg'); msg.textContent = '';
+  if (f.teams ? (!ps.some(p => p.team === 1) || !ps.some(p => p.team === 2)) : ps.length < 2) { msg.textContent = f.teams ? 'Dono teams mein kam se kam 1 player chahiye.' : 'Kam se kam 2 players chahiye.'; return; }
+  r.phase = 'brief'; ps.forEach(p => { p.ready = false; p.score = 0; p.kills = 0; }); hostBcast({ t: 'start', dur: r.dur }); hostRoom();
+  net.readyTimer = setTimeout(hostGo, 45000);
+}
+function hostCheckReady() { if (net && net.host && net.room.phase === 'brief' && Object.values(net.room.players).every(p => p.ready)) hostGo(); }
+function hostGo() {
+  clearTimeout(net.readyTimer); const r = net.room; if (r.phase !== 'brief') return; r.phase = 'play'; hostBcast({ t: 'go', dur: r.dur });
+  net.sbTimer = setInterval(hostSB, 1000); net.endTimer = setTimeout(hostEnd, (r.dur + 4) * 1000 + 600);
+}
+function plist() {
+  const me = net.room.players[net.id]; if (me && G) { me.score = G.score; me.kills = G.kills; }
+  return Object.values(net.room.players).map(p => [p.id, p.name, p.team, p.score, p.kills]);
+}
+function hostSB() { hostBcast({ t: 'sb', p: plist() }); }
+function hostEnd() { clearInterval(net.sbTimer); net.room.phase = 'done'; hostBcast({ t: 'end', p: plist(), fmt: net.room.fmt }); }
+
+function clientMsg(m) {
+  if (!net || !m) return;
+  if (m.t === 'room') { net.room = m.room; if (m.room.phase === 'lobby') { if ($('#t-room').hidden) tab('room'); renderRoom(); } }
+  else if (m.t === 'start') { net.inMatch = true; net.go = null; M = { live: false, running: false, lastStat: 0 }; openGame('Match shuru hone wala hai'); }
+  else if (m.t === 'go') { net.go = m; tryCountdown(); }
+  else if (m.t === 'sb') { net.sb = m; drawSB(); }
+  else if (m.t === 'sab') { if (G && M && M.live && !G.over && G.drones.length < 5) { addDrone(m.type === 'heavy' ? 'heavy' : 'swift'); toast(String(m.from).slice(0, 16) + ' ne ' + m.type + ' drone bheja!'); } }
+  else if (m.t === 'end') showResults(m);
+  else if (m.t === 'err') { mpErr(m.m); netClose(); tab('mp'); }
+}
+function hostGone() { if (!net || net.host) return; const live = M && (M.live || net.inMatch); toast('Host chala gaya'); if (live) setTimeout(leave, 1800); else { netClose(); mpErr('Host ne room band kar diya.'); tab('mp'); } }
+function renderRoom() {
+  const r = net.room, f = FMT[r.fmt], ps = Object.values(r.players), mine = r.players[net.id];
+  $('#room-code').textContent = net.code; $('#room-info').textContent = (r.fmt === 'ffa' ? 'Free for all' : r.fmt) + ' | ' + Math.round(r.dur / 60) + ' minute | ' + ps.length + '/' + f.max + ' players';
+  const row = p => `<div class="pl ${p.id === net.id ? 'me' : ''}"><span>${esc(p.name)}</span><small>${p.id === (net.host ? net.id : null) || (!net.host && ps[0] && ps[0].id === p.id) ? 'host' : ''}</small></div>`;
+  if (f.teams) {
+    $('#rp').innerHTML = [1, 2].map(t => `<div class="col"><h2 style="color:${TEAM[t].c}">${TEAM[t].n} team (${ps.filter(p => p.team === t).length}/${f.max / 2})</h2>${ps.filter(p => p.team === t).map(row).join('')}${mine && mine.team !== t && ps.filter(p => p.team === t).length < f.max / 2 ? `<button data-team="${t}">Is team mein jao</button>` : ''}</div>`).join('');
+  } else $('#rp').innerHTML = `<div class="col"><h2>Players</h2>${ps.map(row).join('')}</div>`;
+  $('#room-start').hidden = !net.host; $('#room-wait').hidden = net.host;
+}
+$('#rp').onclick = e => { const t = +e.target.dataset.team; if (t) netSend({ t: 'team', team: t }); };
+function tryCountdown() {
+  if (!net || !net.go || !G || !G.ready || !M || M.running) return; M.running = true; const dur = net.go.dur, seq = [3, 2, 1, 'GO!']; let i = 0;
+  const tick = () => {
+    $('#cd').textContent = seq[i]; if (AC) tone(AC.currentTime, i < 3 ? 600 : 1000, i < 3 ? 600 : 1000, i < 3 ? .1 : .25, 'square', .1, 0);
+    if (i === 3) { clearInterval(net.cdTimer); G.hold = false; G.spawn = 0; M.live = true; M.endAt = Date.now() + dur * 1000; M.lastStat = 0; setTimeout(() => { if ($('#cd').textContent === 'GO!') $('#cd').textContent = ''; }, 900); }
+    i++;
+  };
+  tick(); net.cdTimer = setInterval(tick, 1000);
+}
+function toast(t) { const e = $('#toast'); e.textContent = t; pop(e, 'on'); }
+function sabotage() {
+  if (!net || !net.sb) return; const me = (net.sb.p.find(p => p[0] === net.id) || [])[2], f = FMT[net.room.fmt];
+  const foes = net.sb.p.filter(p => p[0] !== net.id && (!f.teams || p[2] !== me)); if (!foes.length) return;
+  netSend({ t: 'send', to: foes[Math.floor(Math.random() * foes.length)][0], type: G.kills % 6 === 0 ? 'heavy' : 'swift' }); toast('Rival par drone bheja!');
+}
+function drawSB() {
+  if (!net || !net.sb) return; const f = FMT[net.room.fmt], p = net.sb.p.slice().sort((a, b) => b[3] - a[3]); let h = '';
+  if (f.teams) { const t = [0, 0, 0]; p.forEach(x => t[x[2]] += x[3]); h += `<div class="tt"><span style="color:${TEAM[1].c}">${TEAM[1].n} ${t[1]}</span><span style="color:${TEAM[2].c}">${TEAM[2].n} ${t[2]}</span></div>`; }
+  h += p.map(x => `<div class="${x[0] === net.id ? 'me' : ''}"><span><i style="background:${f.teams ? TEAM[x[2]].c : '#aaa'}"></i>${esc(x[1])}</span><span>${x[3]}</span></div>`).join('');
+  $('#sb').innerHTML = h;
+}
+function showResults(m) {
+  if (!net) return; clearInterval(net.cdTimer); if (G) { G.over = true; G.hold = true; } if (M) M.live = false; $('#cd').textContent = ''; held = false;
+  const f = FMT[m.fmt], p = m.p.slice().sort((a, b) => b[3] - a[3]), me = m.p.find(x => x[0] === net.id) || [0, user, 0, 0, 0]; let title, win = false, rows = '';
+  if (f.teams) {
+    const t = [0, 0, 0]; m.p.forEach(x => t[x[2]] += x[3]);
+    win = t[me[2]] > t[3 - me[2]]; title = t[1] === t[2] ? 'Draw!' : win ? 'Tumhari team jeet gayi!' : 'Tumhari team haar gayi';
+    rows += `<tr><td style="color:${TEAM[1].c}">${TEAM[1].n} team</td><td>${t[1]}</td></tr><tr><td style="color:${TEAM[2].c}">${TEAM[2].n} team</td><td>${t[2]}</td></tr>`;
+  } else { win = p[0][0] === net.id; title = win ? 'Tum jeet gaye!' : esc(p[0][1]) + ' jeet gaya'; }
+  rows += p.map((x, i) => `<tr class="${x[0] === net.id ? 'me' : ''}"><td>${i + 1}. ${esc(x[1])} (${x[4]} drones)</td><td>${x[3]}</td></tr>`).join('');
+  const earned = Math.floor(me[3] / 4) + (win ? 100 : 0), xp = me[3] + me[4] * 10; prof.coins += earned; prof.xp = (prof.xp || 0) + xp; prof.best = Math.max(prof.best, me[3]); saveProf();
+  $('#mres-t').textContent = title; $('#mres-s').innerHTML = `<table class="rtab">${rows}</table><small class="dim">Coins +${earned}${win ? ' (jeet ka bonus)' : ''}, XP +${xp}</small>`; $('#mres').hidden = false;
 }
 
 const s0 = db.get('session', null);

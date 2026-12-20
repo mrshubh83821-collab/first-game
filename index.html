@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=r8">
+<link rel="stylesheet" href="style.css?v=r9">
 </head>
 <body>
 
@@ -46,9 +46,32 @@
     <h1>Mode chuno</h1>
     <div class="modes">
       <button class="mode live" id="m-solo"><i class="art a1"></i><h2>Solo</h2></button>
-      <button class="mode lock"><i class="art a2"></i><h2>Free for all</h2><small>Jald aa raha hai</small></button>
-      <button class="mode lock"><i class="art a3"></i><h2>Teams</h2><small>Jald aa raha hai</small></button>
+      <button class="mode live" id="m-ffa"><i class="art a2"></i><h2>Free for all</h2><small>2-8 players</small></button>
+      <button class="mode live" id="m-team"><i class="art a3"></i><h2>Teams</h2><small>Team vs team</small></button>
+      <button class="mode live" id="m-custom"><i class="art a4"></i><h2>Custom match</h2><small>1v1, 2v2, 4v4</small></button>
     </div>
+  </section>
+  <section id="t-mp" class="pane" hidden>
+    <h1 id="mp-title">Multiplayer</h1>
+    <div class="mpgrid">
+      <div class="item"><h2>Room banao</h2>
+        <label>Format <select id="mp-fmt"><option value="ffa">Free for all (2-8 players)</option><option value="1v1">1v1</option><option value="2v2">2v2</option><option value="4v4">4v4</option></select></label>
+        <label>Match ka time <select id="mp-dur"><option value="180">3 minute</option><option value="300" selected>5 minute</option><option value="600">10 minute</option></select></label>
+        <button id="mp-create" class="primary">Room banao</button></div>
+      <div class="item"><h2>Code se judo</h2>
+        <label>Room code <input id="mp-code" maxlength="5" autocapitalize="characters" autocomplete="off"></label>
+        <button id="mp-join" class="primary">Judo</button></div>
+    </div>
+    <p id="mp-err" class="err" role="alert"></p>
+    <p class="dim">Dost ko room code (ya share link) bhejo. Sabko internet chahiye. Connect na ho to dono ek hi WiFi par try karo.</p>
+  </section>
+  <section id="t-room" class="pane" hidden>
+    <div class="roomhead"><div><span class="dim">Room code</span><div id="room-code" class="bigcode"></div><small id="room-info" class="dim"></small></div>
+      <div class="roombtns"><button id="room-share">Share</button><button id="room-leave" class="ghost">Room chhodo</button></div></div>
+    <div id="rp" class="rp"></div>
+    <p id="room-msg" class="err" role="alert"></p>
+    <button id="room-start" class="play" hidden>Match shuru</button>
+    <p id="room-wait" class="dim" hidden>Host match shuru karega...</p>
   </section>
   <section id="t-armory" class="pane" hidden><div id="store" class="store"></div></section>
   <section id="t-stand" class="pane" hidden>
@@ -70,6 +93,7 @@
     <button id="pause" class="round" aria-label="Pause">II</button>
     <div id="hpbar"><i id="hpfill"></i></div><span id="hpnum"></span>
     <span id="wave"></span>
+    <div id="tmr"></div><div id="sb"></div><div id="cd"></div><div id="toast"></div>
     <div id="warn" hidden>Ruko. Chalte hue ya gaadi mein mat khelo.</div>
     <button id="aim" class="round">AIM</button>
     <button id="reload" class="round" aria-label="Reload">&#8635;</button>
@@ -77,7 +101,7 @@
     <div id="ammo"><b id="ammon"></b><div id="ammobar"><i id="ammofill"></i></div></div>
   </div>
   <div id="brief" class="overlay"><div class="card">
-    <h2>Shuru karne se pehle</h2>
+    <h2 id="brief-t">Shuru karne se pehle</h2>
     <p>Aas-paas dekho. Sadak, seedhi, paani ya bheed ke paas mat khelo. Chalte hue camera mat dekho.</p>
     <p class="dim">Phone landscape mein pakdo. Browser camera, location aur motion ki permission maangega.</p>
     <p id="brief-err" class="err" role="alert"></p>
@@ -86,6 +110,7 @@
   </div></div>
   <div id="pausem" class="overlay" hidden><div class="card"><h2>Pause</h2>
     <button id="resume" class="primary">Resume</button><button id="end" class="ghost">End run</button></div></div>
+  <div id="mres" class="overlay" hidden><div class="card"><h2 id="mres-t"></h2><div id="mres-s"></div><button id="mres-back" class="primary">Lobby</button></div></div>
   <div id="over" class="overlay" hidden><div class="card"><h2 id="over-t"></h2><div id="over-s"></div>
     <button id="again" class="primary">Phir khelo</button><button id="over-back" class="ghost">Lobby</button></div></div>
   <div id="rot" class="overlay"><div class="card"><h2>Phone ko landscape mein ghumao</h2></div></div>
@@ -107,7 +132,7 @@
   <button id="terms-close" class="primary">Theek hai</button>
 </div></div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=r8"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","peerjs":"https://cdn.jsdelivr.net/npm/peerjs@1.5.4/+esm","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module" src="app.js?v=r9"></script>
 </body>
 </html>
