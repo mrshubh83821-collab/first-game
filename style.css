@@ -93,3 +93,5 @@ button.ghost{background:transparent}
 .dhp{position:absolute;left:0;top:0;width:84px;height:9px;background:#000a;border:1px solid #fff7;border-radius:5px;pointer-events:none;transform-origin:50% 100%}
 .dhp i{display:block;height:100%;width:100%;background:#3ddc84;border-radius:4px;transition:width .12s}
 .dhp b{position:absolute;left:50%;top:-15px;transform:translateX(-50%);font:700 11px "Chakra Petch";color:#fff;text-shadow:0 1px 3px #000}
+.stats{display:grid;grid-template-columns:1fr auto;gap:4px 16px;margin:10px 0 14px}.stats span{color:var(--dim)}.stats b{text-align:right;font-family:"Chakra Petch"}
+.xpbar{height:8px;background:#fff2;border-radius:4px;overflow:hidden;margin-bottom:6px}.xpbar i{display:block;height:100%;background:var(--acc)}

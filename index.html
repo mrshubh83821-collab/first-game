@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=r7">
+<link rel="stylesheet" href="style.css?v=r8">
 </head>
 <body>
 
@@ -34,6 +34,7 @@
       <button data-t="home" class="on">Home</button><button data-t="armory">Armory</button>
       <button data-t="stand">Standings</button><button data-t="store">Store</button>
     </div>
+    <span class="coins" id="lv"></span>
     <span class="coins" id="coins"></span>
     <button id="gear" class="ghost" aria-label="Settings">&#9881;</button>
   </nav>
@@ -85,7 +86,7 @@
   </div></div>
   <div id="pausem" class="overlay" hidden><div class="card"><h2>Pause</h2>
     <button id="resume" class="primary">Resume</button><button id="end" class="ghost">End run</button></div></div>
-  <div id="over" class="overlay" hidden><div class="card"><h2 id="over-t"></h2><p id="over-s"></p>
+  <div id="over" class="overlay" hidden><div class="card"><h2 id="over-t"></h2><div id="over-s"></div>
     <button id="again" class="primary">Phir khelo</button><button id="over-back" class="ghost">Lobby</button></div></div>
   <div id="rot" class="overlay"><div class="card"><h2>Phone ko landscape mein ghumao</h2></div></div>
 </main>
@@ -107,6 +108,6 @@
 </div></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=r7"></script>
+<script type="module" src="app.js?v=r8"></script>
 </body>
 </html>
