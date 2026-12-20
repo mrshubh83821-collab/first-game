@@ -5,15 +5,16 @@ const db = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 };
 const WEAPONS = [
-  { id: 'pulse', name: 'Viper Pistol', dmg: 20, rate: 350, mag: 17, price: 0, c: '#e8a05a', k: 0 },
-  { id: 'arc', name: 'Arc Rifle', dmg: 14, rate: 130, mag: 30, price: 600, c: '#38e0c4', k: 1 },
-  { id: 'rail', name: 'Rail Sniper', dmg: 90, rate: 900, mag: 5, price: 1200, c: '#b58bff', k: 2 }
+  { id: 'pulse', name: 'Viper Pistol', dmg: 20, rate: 350, mag: 17, rt: 800, price: 0, c: '#e8a05a', k: 0 },
+  { id: 'ak47', name: 'AK-47', dmg: 24, rate: 105, mag: 30, rt: 1300, price: 800, c: '#c9863a', k: 1 },
+  { id: 'arc', name: 'Arc Rifle', dmg: 14, rate: 130, mag: 30, rt: 1200, price: 600, c: '#38e0c4', k: 1 },
+  { id: 'rail', name: 'Rail Sniper', dmg: 90, rate: 900, mag: 5, rt: 1800, price: 1200, c: '#b58bff', k: 2 }
 ];
 const gunSVG = w => { const L = [0, 90, 170][w.k];
   return `<svg viewBox="0 0 ${300 + L} 150" aria-hidden="true"><path d="M30 40h${210 + L}v36H112l-14 56H58l14-56H30z" fill="#1c2833" stroke="#4a6580" stroke-width="3"/><rect x="${220 + L}" y="40" width="30" height="10" fill="${w.c}"/><rect x="40" y="33" width="22" height="8" fill="${w.c}"/><rect x="120" y="52" width="${80 + L}" height="6" fill="#4a6580"/></svg>`; };
 let user = null, prof = null, mode = 'login';
 /* build number: lobby ke neeche-left mein dikhta hai. Ye "r5" na dikhe to browser purani files utha raha hai */
-const BUILD = 'r5';
+const BUILD = 'r6';
 for (const id of ['#auth', '#lobby']) { const b = document.createElement('div'); b.textContent = 'build ' + BUILD; b.style.cssText = 'position:fixed;left:8px;bottom:4px;font:11px Barlow,sans-serif;color:#8fa6cc;opacity:.8;z-index:5;pointer-events:none'; $(id).appendChild(b); }
 function showErr(m) {
   let bar = $('#errbar'); if (!bar) { bar = document.createElement('div'); bar.id = 'errbar'; bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99;background:#b3261e;color:#fff;font:12px/1.3 sans-serif;padding:6px 10px;max-height:30vh;overflow:auto'; document.body.appendChild(bar); }
@@ -101,37 +102,104 @@ $('#daily').onclick = () => {
 };
 /* settings */
 const sens = () => db.get('sens', 1);
-$('#gear').onclick = () => { $('#sens').value = sens(); $('#sv').textContent = ' ' + sens() + 'x'; $('#set').hidden = false; };
+$('#gear').onclick = () => { $('#sens').value = sens(); $('#sv').textContent = ' ' + sens() + 'x'; $('#vm').value = db.get('vol', { m: .6, s: .85 }).m; $('#vs').value = db.get('vol', { m: .6, s: .85 }).s; $('#set').hidden = false; };
+const setVol = () => { const v = { m: +$('#vm').value, s: +$('#vs').value }; db.set('vol', v); if (bus) { bus.mus.gain.value = v.m * .5; bus.sfx.gain.value = v.s; } };
+$('#vm').oninput = $('#vs').oninput = setVol;
 $('#sens').oninput = e => { db.set('sens', +e.target.value); $('#sv').textContent = ' ' + e.target.value + 'x'; };
 $('#set-close').onclick = () => $('#set').hidden = true;
 $('#logout').onclick = () => { localStorage.removeItem('session'); location.reload(); };
 
-/* ---------- synth sound (koi audio file nahi) ---------- */
-let AC = null, buzz = null;
-function audioInit() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume(); } catch {} }
-function beep(f0, f1, dur, type = 'square', vol = .15) {
-  if (!AC) return; const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
-  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur);
+/* ---------- sound: layered synth + optional real samples (sounds/ folder) ---------- */
+let AC = null, buzz = null, bus = null, REV = null, NB = null, DEST = null, bg = null; const SMP = {}, vol = () => db.get('vol', { m: .6, s: .85 });
+function audioInit() {
+  try {
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)(); const v = vol();
+      bus = { sfx: AC.createGain(), mus: AC.createGain(), rev: AC.createGain() }; bus.sfx.gain.value = v.s; bus.mus.gain.value = v.m * .5; bus.rev.gain.value = .4;
+      bus.sfx.connect(AC.destination); bus.mus.connect(AC.destination); DEST = bus.sfx;
+      const n = AC.sampleRate * 1.4, ir = AC.createBuffer(2, n, AC.sampleRate);
+      for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3); }
+      REV = AC.createConvolver(); REV.buffer = ir; REV.connect(bus.rev); bus.rev.connect(bus.sfx);
+      NB = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const nd = NB.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+      loadSamples();
+    }
+    AC.resume(); bgmStart();
+  } catch {}
 }
-function noise(dur, vol = .3, fq = 1200) {
-  if (!AC) return; const n = Math.floor(AC.sampleRate * dur), b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
-  const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); f.type = 'lowpass'; f.frequency.value = fq; g.gain.value = vol;
-  s.buffer = b; s.connect(f).connect(g).connect(AC.destination); s.start();
+addEventListener('pointerdown', audioInit);
+const USE_SAMPLES = false; /* asli recorded awaaz chahiye to sounds/ folder mein mp3 daalo aur ise true karo */
+async function loadSamples() {
+  if (!USE_SAMPLES) return;
+  for (const n of ['shot_pulse', 'shot_ak47', 'shot_arc', 'shot_rail', 'reload_pulse', 'reload_ak47', 'boom', 'hit']) {
+    try { const r = await fetch('sounds/' + n + '.mp3'); if (r.ok) SMP[n] = await AC.decodeAudioData(await r.arrayBuffer()); } catch {}
+  }
 }
+function play(n, v = 1) { const b = SMP[n]; if (!b || !AC) return false; const s = AC.createBufferSource(), g = AC.createGain(); g.gain.value = v; s.buffer = b; s.connect(g); g.connect(bus.sfx); s.start(); return true; }
+const send = (g, wet) => { g.connect(DEST); if (wet) { const w = AC.createGain(); w.gain.value = wet; g.connect(w); w.connect(REV); } };
+function env(g, t, a, d, peak) { g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + d); }
+function nz(t, dur, type, fq, q, peak, wet = .2) {
+  const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = NB; f.type = type; f.frequency.value = fq; f.Q.value = q;
+  env(g, t, .002, dur, peak); s.connect(f).connect(g); send(g, wet); s.start(t, Math.random() * .5); s.stop(t + dur + .05);
+}
+function tone(t, f0, f1, dur, type, peak, wet = .1) {
+  const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  env(g, t, .003, dur, peak); o.connect(g); send(g, wet); o.start(t); o.stop(t + dur + .05);
+}
+const click = (t, f = 2800, p = .5) => { nz(t, .025, 'bandpass', f, 3, p, .05); tone(t, f / 3, f / 6, .03, 'square', p * .25, 0); };
+const SHOT = {
+  pulse: t => { nz(t, .05, 'highpass', 1800, .7, .9, .15); nz(t, .2, 'lowpass', 2600, .5, .55, .3); tone(t, 170, 55, .12, 'sine', .9, .05); },
+  ak47: t => { nz(t, .06, 'highpass', 1200, .7, 1, .2); nz(t, .3, 'lowpass', 2000, .6, .8, .4); tone(t, 110, 38, .22, 'sine', 1.1, .1); nz(t + .012, .12, 'bandpass', 700, 1, .5, .2); },
+  arc: t => { tone(t, 1500, 180, .16, 'sawtooth', .3, .3); nz(t, .08, 'highpass', 3000, .5, .35, .2); tone(t, 300, 80, .12, 'sine', .5, .1); },
+  rail: t => { tone(t, 90, 30, .45, 'sine', 1.2, .3); nz(t, .4, 'lowpass', 1400, .6, .8, .5); tone(t, 2200, 200, .2, 'sawtooth', .3, .3); }
+};
 const sfx = {
-  shot: () => { noise(.12, .35, 2600); beep(240, 60, .1, 'sawtooth', .18); }, hit: () => beep(1100, 600, .05, 'square', .08),
-  boom: () => { noise(.6, .5, 700); beep(130, 30, .45, 'sawtooth', .25); }, zap: () => beep(1000, 180, .25, 'sawtooth', .07),
-  charge: () => beep(300, 1400, .6, 'sine', .06), hurt: () => { noise(.18, .4, 500); beep(160, 70, .2, 'square', .15); },
-  reload: () => { beep(320, 320, .04, 'square', .08); setTimeout(() => beep(520, 520, .05, 'square', .08), 800); }
+  shot: id => { if (!AC || play('shot_' + id)) return; SHOT[id](AC.currentTime); },
+  reload: w => {
+    if (!AC || play('reload_' + w.id)) return; const T = w.rt / 1000, t = AC.currentTime;
+    if (w.k >= 2 || w.id === 'arc') { tone(t, 300, 900, T * .7, 'sine', .15, .1); tone(t + T * .75, 1200, 1200, .08, 'square', .12, 0); return; }
+    click(t + T * .12, 2200, .6); tone(t + T * .14, 140, 70, .07, 'sine', .5, 0);                       /* mag nikla */
+    click(t + T * .5, 1600, .8); tone(t + T * .5, 200, 90, .08, 'sine', .7, 0); click(t + T * .5 + .07, 3200, .5); /* mag laga */
+    nz(t + T * .8, .07, 'bandpass', 2600, 2, .7, .1); click(t + T * .8 + .06, 3600, .8); if (w.id === 'ak47') click(t + T * .8 + .16, 3000, .6); /* bolt */
+  },
+  hit: crit => { if (!AC || play('hit', .6)) return; const t = AC.currentTime; nz(t, .04, 'bandpass', 3500, 2, .5, .1); tone(t, 1800, 900, .1, 'triangle', .3, .2); if (crit) tone(t, 2600, 2600, .3, 'sine', .25, .3); },
+  boom: () => { if (!AC || play('boom')) return; const t = AC.currentTime; nz(t, .7, 'lowpass', 800, .7, 1, .5); tone(t, 80, 25, .6, 'sine', 1.2, .3); nz(t, .25, 'highpass', 2500, .5, .3, .4); },
+  zap: () => { if (!AC) return; const t = AC.currentTime; tone(t, 1200, 240, .3, 'sawtooth', .1, .3); nz(t, .1, 'highpass', 4000, .5, .15, .2); },
+  charge: () => { if (AC) tone(AC.currentTime, 250, 1300, .8, 'sine', .08, .2); },
+  hurt: () => { if (!AC) return; const t = AC.currentTime; nz(t, .25, 'lowpass', 500, .7, .8, .2); tone(t, 120, 50, .25, 'sine', .8, .1); },
+  spawn: () => { if (AC) { const t = AC.currentTime; tone(t, 200, 900, 1.3, 'sine', .08, .5); nz(t, 1.3, 'bandpass', 3000, 4, .05, .4); } },
+  wave: () => { if (AC) { const t = AC.currentTime; tone(t, 660, 660, .4, 'sine', .15, .5); tone(t + .15, 880, 880, .5, 'sine', .15, .5); } }
 };
 function buzzStart() {
   if (!AC || buzz) return; const o = AC.createOscillator(), o2 = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain();
   o.type = 'sawtooth'; o.frequency.value = 96; o2.type = 'sawtooth'; o2.frequency.value = 101; f.type = 'lowpass'; f.frequency.value = 520; g.gain.value = 0;
-  o.connect(f); o2.connect(f); f.connect(g).connect(AC.destination); o.start(); o2.start(); buzz = { o, o2, g };
+  o.connect(f); o2.connect(f); f.connect(g).connect(bus.sfx); o.start(); o2.start(); buzz = { o, o2, g };
 }
 function buzzStop() { if (buzz) { try { buzz.o.stop(); buzz.o2.stop(); } catch {} buzz = null; } }
+/* background music: dark pad + game mein bass/kick/hat (wave ke saath tez) */
+const CH = [[110, 164.8, 220, 261.6], [87.3, 130.8, 174.6, 220], [130.8, 196, 261.6, 329.6], [98, 146.8, 196, 246.9]];
+function bgmStart() {
+  if (!AC || bg) return;
+  const f = AC.createBiquadFilter(), pad = AC.createGain(), lfo = AC.createOscillator(), lg = AC.createGain(), oscs = [];
+  f.type = 'lowpass'; f.frequency.value = 700; f.Q.value = 2; pad.gain.value = .6; f.connect(pad); pad.connect(bus.mus);
+  lfo.frequency.value = .08; lg.gain.value = 350; lfo.connect(lg); lg.connect(f.frequency); lfo.start();
+  for (let i = 0; i < 4; i++) for (const dt of [-7, 7]) { const o = AC.createOscillator(), g = AC.createGain(); o.type = 'sawtooth'; o.detune.value = dt; o.frequency.value = CH[0][i]; g.gain.value = .05; o.connect(g); g.connect(f); o.start(); oscs.push(o); }
+  bg = { oscs, mode: 'lobby', step: 0, next: AC.currentTime + .1, timer: setInterval(sched, 40) };
+}
+function sched() {
+  if (!bg || !AC) return; const bpm = 100 + (G ? Math.min(G.wave, 6) * 4 : 0), spb = 60 / bpm / 2;
+  while (bg.next < AC.currentTime + .2) { stepTick(bg.next); bg.next += spb; bg.step++; }
+}
+function stepTick(t) {
+  const s = bg.step % 16, chord = Math.floor(bg.step / 32) % 4;
+  if (bg.step % 32 === 0) bg.oscs.forEach((o, i) => o.frequency.setTargetAtTime(CH[chord][i >> 1], t, .6));
+  if (bg.mode !== 'game') return;
+  DEST = bus.mus;
+  if ([0, 3, 6, 8, 11, 14].includes(s)) tone(t, CH[chord][0] / 2, CH[chord][0] / 2, .22, 'triangle', .5, 0);
+  if (s % 4 === 0) tone(t, 120, 40, .15, 'sine', .7, 0);
+  if (s % 2 === 1) nz(t, .03, 'highpass', 7000, .5, .12, 0);
+  if (s === 4 || s === 12) nz(t, .12, 'bandpass', 1800, .8, .16, .1);
+  DEST = bus.sfx;
+}
 
 /* ---------- 3D (Three.js) ---------- */
 let THREE, GLTFLoader, RoomEnv, S = null, V = null, p3d = null; const cache = {};
@@ -142,12 +210,13 @@ const ensure3D = () => p3d || (p3d = (async () => {
 async function model(u) { return cache[u] || (cache[u] = await new GLTFLoader().loadAsync(u)); }
 /* gun files: models/ mein apna .glb daalo aur yahan f badlo (muzzle +X par ho). Dono CC0 (Quaternius) */
 const GUN = {
-  pulse: { proc: true, len: .25, s: 1.4, pos: [.0, -.085, -.36] },
+  pulse: { proc: 'pistol', len: .25, s: 1.4, pos: [.0, -.085, -.36] },
+  ak47: { proc: 'ak', len: .9, s: .72, pos: [.05, -.075, -.46] },
   arc: { f: 'models/AR_1.gltf', len: .68, pos: [.06, -.13, -.55] },
   rail: { f: 'models/AR_1.gltf', len: .85, pos: [.06, -.14, -.6], tint: '#7a6aa8' }
 };
 async function gunObj(id, hand = true) {
-  const d = GUN[id]; if (d.proc) return makePistol(hand);
+  const d = GUN[id]; if (d.proc) return d.proc === 'ak' ? makeAK(hand) : makePistol(hand);
   const g = (await model(d.f)).scene.clone(true);
   g.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.frustumCulled = false; if (d.tint) m.material.color.lerp(new THREE.Color(d.tint), .55); } });
   const box = new THREE.Box3().setFromObject(g), sz = box.getSize(new THREE.Vector3());
@@ -180,6 +249,29 @@ function makePistol(hand) {
   }
   return g;
 }
+function makeAK(hand) {
+  const T = THREE, g = new T.Group(), B = (w, h, d) => new T.BoxGeometry(w, h, d), Cy = (r, l) => new T.CylinderGeometry(r, r, l, 10).rotateX(Math.PI / 2);
+  const M = (geo, mat, x, y, z) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+  const steel = new T.MeshStandardMaterial({ color: 0x4a5058, metalness: .9, roughness: .36 }), dark = new T.MeshStandardMaterial({ color: 0x24272b, metalness: .8, roughness: .45 });
+  const wood = new T.MeshStandardMaterial({ color: 0x8a4a22, roughness: .55, metalness: .05 }), woodD = new T.MeshStandardMaterial({ color: 0x66341a, roughness: .6 });
+  M(B(.04, .052, .27), steel, 0, 0, 0); M(B(.036, .012, .26), dark, 0, .032, .005);
+  M(B(.047, .04, .17), wood, 0, -.008, -.22); M(B(.04, .02, .15), woodD, 0, .03, -.22); M(Cy(.008, .2), steel, 0, .047, -.2);
+  M(Cy(.0085, .22), steel, 0, 0, -.42); M(B(.03, .04, .03), steel, 0, .02, -.34); M(B(.006, .03, .006), dark, 0, .035, -.5); M(Cy(.011, .04), steel, 0, 0, -.52);
+  M(B(.012, .022, .014), dark, 0, .043, .09); M(B(.032, .09, .04), woodD, 0, -.07, .09).rotation.x = .3;
+  for (let i = 0; i < 5; i++) M(B(.034, .055, .052), dark, 0, -.065 - i * .047, -.04 - i * i * .0045).rotation.x = .1 * i;
+  M(B(.034, .055, .12), wood, 0, -.03, .22);
+  const fl = new T.Mesh(new T.SphereGeometry(.035, 8, 8), new T.MeshBasicMaterial({ color: 0xffd27a })); fl.position.set(0, 0, -.57); fl.visible = false; g.add(fl); g.userData.flash = fl;
+  if (hand) {
+    const gl = new T.MeshStandardMaterial({ color: 0x2a2d32, roughness: .85, metalness: .05 }), up = new T.Vector3(0, 1, 0);
+    const A = (geo, x, y, z, sc, rot) => { const m = new T.Mesh(geo, gl); m.position.set(x, y, z); if (sc) m.scale.set(...sc); if (rot) m.rotation.set(...rot); g.add(m); return m; };
+    const limb = (x, y, z, dx, dy, dz, len, r) => { const d = new T.Vector3(dx, dy, dz).normalize(), m = new T.Mesh(new T.CylinderGeometry(r, r * 1.2, len, 12), gl); m.position.set(x, y, z).addScaledVector(d, len / 2); m.quaternion.setFromUnitVectors(up, d); g.add(m); };
+    A(new T.SphereGeometry(.05, 14, 10), .012, -.075, .125, [1, .6, 1.2]); for (const x of [-.008, .006, .02, .034]) A(new T.SphereGeometry(.013, 8, 6), x, -.04, .11);
+    A(new T.CapsuleGeometry(.0105, .05, 4, 8), .042, -.09, .07, null, [Math.PI / 2, 0, 0]); limb(.012, -.08, .15, .12, -.85, .5, .22, .024);
+    A(new T.SphereGeometry(.045, 14, 10), -.03, -.055, -.22, [1, .6, 1.3]); for (const x of [-.05, -.04, -.03, -.02]) A(new T.SphereGeometry(.012, 8, 6), x, -.03, -.27);
+    A(new T.CapsuleGeometry(.011, .08, 4, 8), .005, -.045, -.2, null, [Math.PI / 2, 0, 0]); limb(-.03, -.07, -.18, -.2, -.85, .45, .22, .024);
+  }
+  return g;
+}
 async function showWeapon(w) {
   try { await ensure3D(); } catch { $('#wsvg').innerHTML = gunSVG(w); return; }
   if (!V) {
@@ -195,7 +287,7 @@ async function showWeapon(w) {
       V.r.setSize(w, h, false); ca.aspect = w / h; ca.updateProjectionMatrix(); V.g.rotation.y += .01; V.r.render(sc, ca);
     })();
   }
-  const g = await gunObj(w.id, false); g.scale.setScalar(.72 / GUN[w.id].len); g.rotation.y = GUN[w.id].proc ? 2.6 : 2.2;
+  const g = await gunObj(w.id, false); g.scale.setScalar(.72 / GUN[w.id].len); g.rotation.y = GUN[w.id].proc ? (GUN[w.id].proc === 'ak' ? 2.4 : 2.6) : 2.2;
   if (V.g) V.sc.remove(V.g); V.g = g; V.sc.add(g);
 }
 
@@ -313,7 +405,7 @@ function addDrone() {
   const P = S.ca.position; S.ca.getWorldDirection(S.fw);
   const o = makeDrone(); Object.assign(o, { hp: 100, th: Math.atan2(S.fw.z, S.fw.x) + rnd(-1.4, 1.4), rad: rnd(6, 9), h: rnd(-.2, 1.1), ph: rnd(0, 6), cd: rnd(2.5, 4), wind: 0, hurt: 0, shield: 0, spawn: 1.4, retarget: rnd(3, 5) });
   o.thT = o.th; o.hT = o.h; o.R = o.rad; o.g.position.set(P.x + Math.cos(o.th) * o.rad, P.y + o.h, P.z + Math.sin(o.th) * o.rad); o.dome.position.copy(o.g.position);
-  S.sc.add(o.g, o.dome); G.drones.push(o);
+  S.sc.add(o.g, o.dome); G.drones.push(o); sfx.spawn();
 }
 function burst(pos) {
   const b = S.bursts.find(b => b.life <= 0) || S.bursts[0], a = b.pts.geometry.attributes.position.array;
@@ -329,12 +421,12 @@ async function startRound(xr) {
   const w = wp(); if (G) clearWorld(); O.got = O.got && !xr;
   G = { xr: !!xr, hp: 500, left: 1, nextWave: 2.5, score: 0, kills: 0, wave: 1, ammo: w.mag, reload: 0, drones: [], last: 0, shot: 0, spawn: 0, rec: 0, flash: 0, lastDmg: -1e9, hudT: 0, t: 0, fast: false, fastGeo: false, over: false, paused: false, ads: false, ready: false, px: null };
   if (S.gun && S.gun.parent) S.gun.parent.remove(S.gun); S.gun = await gunObj(w.id); (G.xr ? S.ca : S.gc).add(S.gun); G.ready = true;
-  $('#aim').classList.remove('on'); $('#xh').classList.remove('ads'); $('#hint').textContent = ''; buzzStart(); S.r.setAnimationLoop(frame);
+  $('#aim').classList.remove('on'); $('#xh').classList.remove('ads'); $('#hint').textContent = ''; buzzStart(); if (bg) bg.mode = 'game'; S.r.setAnimationLoop(frame);
 }
 function clearWorld() { for (const d of G.drones) S.sc.remove(d.g, d.dome); for (const b of S.bolts) S.sc.remove(b); S.bolts.length = 0; G.drones.length = 0; }
 function stopGame() {
   if (S) { S.r.setAnimationLoop(null); if (G) clearWorld(); const ses = S.r.xr.getSession && S.r.xr.getSession(); if (ses) ses.end().catch(() => {}); S.r.xr.enabled = false; }
-  G = null; buzzStop(); $g.classList.remove('xr');
+  G = null; buzzStop(); if (bg) bg.mode = 'lobby'; $g.classList.remove('xr');
   if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
   if (geoId != null) navigator.geolocation.clearWatch(geoId); geoId = null;
   removeEventListener('deviceorientation', onOri, true); O.got = false;
@@ -349,17 +441,17 @@ function fire() {
   const w = wp(), now = performance.now();
   if (G.reload || now - G.shot < w.rate) return;
   if (G.ammo <= 0) return reload();
-  G.shot = now; G.ammo--; G.flash = 3; G.rec = G.ads ? .5 : 1; sfx.shot();
+  G.shot = now; G.ammo--; G.flash = 3; G.rec = G.ads ? .5 : 1; sfx.shot(w.id);
   S.ca.getWorldDirection(S.fw); S.ray.set(S.ca.position, S.fw);
   const hit = S.ray.intersectObjects(G.drones.map(d => d.prox), false)[0];
   if (hit) {
     const d = G.drones.find(d => d.prox === hit.object), crit = hit.point.distanceTo(d.g.position) < .32;
-    d.hp -= w.dmg * (crit ? 2 : 1); d.hurt = .15; d.shield = .3; sfx.hit(); pop($('#hitm'), 'on'); $('#hitm').classList.toggle('crit', crit);
+    d.hp -= w.dmg * (crit ? 2 : 1); d.hurt = .15; d.shield = .3; sfx.hit(crit); pop($('#hitm'), 'on'); $('#hitm').classList.toggle('crit', crit);
     if (d.hp <= 0) { S.sc.remove(d.g, d.dome); G.drones.splice(G.drones.indexOf(d), 1); burst(d.g.position); sfx.boom(); G.kills++; G.score += crit ? 150 : 100; }
   }
   if (G.ammo <= 0) reload();
 }
-function reload() { if (G && !G.reload && G.ammo < wp().mag) { G.reload = 1600; sfx.reload(); } }
+function reload() { if (G && !G.reload && G.ammo < wp().mag) { G.reload = wp().rt; sfx.reload(wp()); } }
 $('#fire').onpointerdown = e => { e.preventDefault(); held = true; fire(); };
 $('#reload').onclick = reload;
 $('#aim').onclick = () => { if (G) { G.ads = !G.ads; $('#aim').classList.toggle('on', G.ads); $('#xh').classList.toggle('ads', G.ads); } };
@@ -383,7 +475,7 @@ function update(s) {
   if (held && w.rate < 200) fire();
   if (G.reload) { G.reload -= s * 1000; if (G.reload <= 0) { G.reload = 0; G.ammo = w.mag; } }
   G.spawn -= s; if (G.left > 0 && G.drones.length < 3 && G.spawn <= 0) { addDrone(); G.left--; G.spawn = 2.5; }
-  if (G.left === 0 && !G.drones.length && !G.over) { G.nextWave -= s; if (G.nextWave <= 0) { G.wave++; G.left = Math.min(G.wave, 4); G.nextWave = 2.5; pop($('#wave'), 'flash'); } }
+  if (G.left === 0 && !G.drones.length && !G.over) { G.nextWave -= s; if (G.nextWave <= 0) { G.wave++; G.left = Math.min(G.wave, 4); G.nextWave = 2.5; pop($('#wave'), 'flash'); sfx.wave(); } }
   let dmin = 99;
   for (const d of G.drones) {
     const pos = d.g.position, tv = S.tv, ks = 1 - Math.exp(-.9 * s);
@@ -420,7 +512,7 @@ function update(s) {
   if (buzz && AC) buzz.g.gain.setTargetAtTime(G.drones.length ? Math.min(.1, .5 / (dmin + 2)) : 0, AC.currentTime, .15);
   G.rec *= Math.pow(.8, s * 60); if (G.flash > 0) G.flash--;
   if (G.hp < 500 && G.t - G.lastDmg > 8000) G.hp = Math.min(500, G.hp + s * 8);
-  const gun = S.gun, d0 = GUN[w.id], k = Math.min(1, 1 / ((G.xr ? S.ca : S.gc).projectionMatrix.elements[5] * .4663)), ads = G.ads ? 1 : 0, dip = G.reload ? Math.sin(Math.min(1, (1600 - G.reload) / 1600) * Math.PI) : 0;
+  const gun = S.gun, d0 = GUN[w.id], k = Math.min(1, 1 / ((G.xr ? S.ca : S.gc).projectionMatrix.elements[5] * .4663)), ads = G.ads ? 1 : 0, dip = G.reload ? Math.sin(Math.min(1, (w.rt - G.reload) / w.rt) * Math.PI) : 0;
   gun.scale.setScalar(k * (d0.s || 1)); gun.position.set(d0.pos[0] * (1 - ads * .85) * k, (d0.pos[1] + ads * .05 - dip * .14) * k, d0.pos[2] * k + G.rec * .045);
   gun.rotation.set(G.rec * .1 - dip * .7, .03, dip * .3); gun.userData.flash.visible = G.flash > 0;
   W = innerWidth; H = innerHeight; let near = null, nd = 1e9;
