@@ -14,7 +14,7 @@ const gunSVG = w => { const L = [0, 90, 170][w.k];
   return `<svg viewBox="0 0 ${300 + L} 150" aria-hidden="true"><path d="M30 40h${210 + L}v36H112l-14 56H58l14-56H30z" fill="#1c2833" stroke="#4a6580" stroke-width="3"/><rect x="${220 + L}" y="40" width="30" height="10" fill="${w.c}"/><rect x="40" y="33" width="22" height="8" fill="${w.c}"/><rect x="120" y="52" width="${80 + L}" height="6" fill="#4a6580"/></svg>`; };
 let user = null, prof = null, mode = 'login';
 /* build number: lobby ke neeche-left mein dikhta hai. Ye "r5" na dikhe to browser purani files utha raha hai */
-const BUILD = 'r6';
+const BUILD = 'r7';
 for (const id of ['#auth', '#lobby']) { const b = document.createElement('div'); b.textContent = 'build ' + BUILD; b.style.cssText = 'position:fixed;left:8px;bottom:4px;font:11px Barlow,sans-serif;color:#8fa6cc;opacity:.8;z-index:5;pointer-events:none'; $(id).appendChild(b); }
 function showErr(m) {
   let bar = $('#errbar'); if (!bar) { bar = document.createElement('div'); bar.id = 'errbar'; bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99;background:#b3261e;color:#fff;font:12px/1.3 sans-serif;padding:6px 10px;max-height:30vh;overflow:auto'; document.body.appendChild(bar); }
@@ -405,6 +405,7 @@ function addDrone() {
   const P = S.ca.position; S.ca.getWorldDirection(S.fw);
   const o = makeDrone(); Object.assign(o, { hp: 100, th: Math.atan2(S.fw.z, S.fw.x) + rnd(-1.4, 1.4), rad: rnd(6, 9), h: rnd(-.2, 1.1), ph: rnd(0, 6), cd: rnd(2.5, 4), wind: 0, hurt: 0, shield: 0, spawn: 1.4, retarget: rnd(3, 5) });
   o.thT = o.th; o.hT = o.h; o.R = o.rad; o.g.position.set(P.x + Math.cos(o.th) * o.rad, P.y + o.h, P.z + Math.sin(o.th) * o.rad); o.dome.position.copy(o.g.position);
+  o.bar = document.createElement('div'); o.bar.className = 'dhp'; o.bar.hidden = true; o.bar.innerHTML = '<i></i><b></b>'; o.fill = o.bar.firstChild; o.num = o.bar.lastChild; $('#hud').appendChild(o.bar);
   S.sc.add(o.g, o.dome); G.drones.push(o); sfx.spawn();
 }
 function burst(pos) {
@@ -423,7 +424,7 @@ async function startRound(xr) {
   if (S.gun && S.gun.parent) S.gun.parent.remove(S.gun); S.gun = await gunObj(w.id); (G.xr ? S.ca : S.gc).add(S.gun); G.ready = true;
   $('#aim').classList.remove('on'); $('#xh').classList.remove('ads'); $('#hint').textContent = ''; buzzStart(); if (bg) bg.mode = 'game'; S.r.setAnimationLoop(frame);
 }
-function clearWorld() { for (const d of G.drones) S.sc.remove(d.g, d.dome); for (const b of S.bolts) S.sc.remove(b); S.bolts.length = 0; G.drones.length = 0; }
+function clearWorld() { for (const d of G.drones) { S.sc.remove(d.g, d.dome); d.bar.remove(); } for (const b of S.bolts) S.sc.remove(b); S.bolts.length = 0; G.drones.length = 0; }
 function stopGame() {
   if (S) { S.r.setAnimationLoop(null); if (G) clearWorld(); const ses = S.r.xr.getSession && S.r.xr.getSession(); if (ses) ses.end().catch(() => {}); S.r.xr.enabled = false; }
   G = null; buzzStop(); if (bg) bg.mode = 'lobby'; $g.classList.remove('xr');
@@ -447,7 +448,7 @@ function fire() {
   if (hit) {
     const d = G.drones.find(d => d.prox === hit.object), crit = hit.point.distanceTo(d.g.position) < .32;
     d.hp -= w.dmg * (crit ? 2 : 1); d.hurt = .15; d.shield = .3; sfx.hit(crit); pop($('#hitm'), 'on'); $('#hitm').classList.toggle('crit', crit);
-    if (d.hp <= 0) { S.sc.remove(d.g, d.dome); G.drones.splice(G.drones.indexOf(d), 1); burst(d.g.position); sfx.boom(); G.kills++; G.score += crit ? 150 : 100; }
+    if (d.hp <= 0) { S.sc.remove(d.g, d.dome); d.bar.remove(); G.drones.splice(G.drones.indexOf(d), 1); burst(d.g.position); sfx.boom(); G.kills++; G.score += crit ? 150 : 100; }
   }
   if (G.ammo <= 0) reload();
 }
@@ -515,7 +516,17 @@ function update(s) {
   const gun = S.gun, d0 = GUN[w.id], k = Math.min(1, 1 / ((G.xr ? S.ca : S.gc).projectionMatrix.elements[5] * .4663)), ads = G.ads ? 1 : 0, dip = G.reload ? Math.sin(Math.min(1, (w.rt - G.reload) / w.rt) * Math.PI) : 0;
   gun.scale.setScalar(k * (d0.s || 1)); gun.position.set(d0.pos[0] * (1 - ads * .85) * k, (d0.pos[1] + ads * .05 - dip * .14) * k, d0.pos[2] * k + G.rec * .045);
   gun.rotation.set(G.rec * .1 - dip * .7, .03, dip * .3); gun.userData.flash.visible = G.flash > 0;
-  W = innerWidth; H = innerHeight; let near = null, nd = 1e9;
+  W = innerWidth; H = innerHeight; S.ca.updateMatrixWorld();
+  for (const d of G.drones) {
+    const bp = S.tv.copy(d.g.position); bp.y += .5; const dist = d.g.position.distanceTo(P); bp.project(S.ca);
+    const on = d.spawn <= 0 && bp.z < 1 && Math.abs(bp.x) < 1.05 && Math.abs(bp.y) < 1.05; d.bar.hidden = !on;
+    if (on) {
+      const k = Math.max(.6, Math.min(1.5, 7 / dist)), pc = Math.max(0, d.hp) / 100;
+      d.bar.style.transform = `translate(${(bp.x * .5 + .5) * W}px,${(-bp.y * .5 + .5) * H}px) translate(-50%,-100%) scale(${k})`;
+      d.fill.style.width = pc * 100 + '%'; d.fill.style.background = pc > .6 ? '#3ddc84' : pc > .3 ? '#ffc928' : '#ff4d3a'; d.num.textContent = Math.ceil(d.hp);
+    }
+  }
+  let near = null, nd = 1e9;
   for (const d of G.drones) { const q = d.g.position.distanceTo(P); if (q < nd) { nd = q; near = d; } }
   const eg = $('#edge');
   if (near) {
