@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=r9">
+<link rel="stylesheet" href="style.css?v=r11">
 </head>
 <body>
 
@@ -93,7 +93,7 @@
     <button id="pause" class="round" aria-label="Pause">II</button>
     <div id="hpbar"><i id="hpfill"></i></div><span id="hpnum"></span>
     <span id="wave"></span>
-    <div id="tmr"></div><div id="sb"></div><div id="cd"></div><div id="toast"></div>
+    <div id="danger" hidden>DANGER</div><div id="keep" hidden>Dushman ko camera mein rakho</div><div id="lock" hidden><b></b><div class="lhp"><i></i></div></div><div id="edge2" hidden></div><div id="tmr"></div><div id="sb"></div><div id="cd"></div><div id="toast"></div>
     <div id="warn" hidden>Ruko. Chalte hue ya gaadi mein mat khelo.</div>
     <button id="aim" class="round">AIM</button>
     <button id="reload" class="round" aria-label="Reload">&#8635;</button>
@@ -103,6 +103,7 @@
   <div id="brief" class="overlay"><div class="card">
     <h2 id="brief-t">Shuru karne se pehle</h2>
     <p>Aas-paas dekho. Sadak, seedhi, paani ya bheed ke paas mat khelo. Chalte hue camera mat dekho.</p>
+    <p id="brief-pvp" class="dim" hidden>PvP: dushman ko camera mein dekho, crosshair uski body par rakho aur FIRE dabao. Sirf apne room ke dosto ke saath khelo. Camera feed kahin nahi bheja jaata, sirf hit ka signal jaata hai. Ammo khatam ho to hare ammo box par crosshair rakho.</p>
     <p class="dim">Phone landscape mein pakdo. Browser camera, location aur motion ki permission maangega.</p>
     <p id="brief-err" class="err" role="alert"></p>
     <button id="begin" class="primary">Samajh gaya, shuru karo</button>
@@ -132,7 +133,7 @@
   <button id="terms-close" class="primary">Theek hai</button>
 </div></div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","peerjs":"https://cdn.jsdelivr.net/npm/peerjs@1.5.4/+esm","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=r9"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","@mediapipe/tasks-vision":"https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm","peerjs":"https://cdn.jsdelivr.net/npm/peerjs@1.5.4/+esm","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module" src="app.js?v=r11"></script>
 </body>
 </html>

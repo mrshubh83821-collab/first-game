@@ -14,7 +14,7 @@ const gunSVG = w => { const L = [0, 90, 170][w.k];
   return `<svg viewBox="0 0 ${300 + L} 150" aria-hidden="true"><path d="M30 40h${210 + L}v36H112l-14 56H58l14-56H30z" fill="#1c2833" stroke="#4a6580" stroke-width="3"/><rect x="${220 + L}" y="40" width="30" height="10" fill="${w.c}"/><rect x="40" y="33" width="22" height="8" fill="${w.c}"/><rect x="120" y="52" width="${80 + L}" height="6" fill="#4a6580"/></svg>`; };
 let user = null, prof = null, mode = 'login';
 /* build number: lobby ke neeche-left mein dikhta hai. Ye "r5" na dikhe to browser purani files utha raha hai */
-const BUILD = 'r9';
+const BUILD = 'r11';
 for (const id of ['#auth', '#lobby']) { const b = document.createElement('div'); b.textContent = 'build ' + BUILD; b.style.cssText = 'position:fixed;left:8px;bottom:4px;font:11px Barlow,sans-serif;color:#8fa6cc;opacity:.8;z-index:5;pointer-events:none'; $(id).appendChild(b); }
 function showErr(m) {
   let bar = $('#errbar'); if (!bar) { bar = document.createElement('div'); bar.id = 'errbar'; bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99;background:#b3261e;color:#fff;font:12px/1.3 sans-serif;padding:6px 10px;max-height:30vh;overflow:auto'; document.body.appendChild(bar); }
@@ -301,7 +301,7 @@ const norm = a => ((a + 540) % 360) - 180;
 const wp = () => WEAPONS.find(w => w.id === prof.eq);
 const D = {}, TV = new Array(0), pop = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
 
-const openGame = t => { $('#lobby').hidden = true; $g.hidden = false; $('#brief').hidden = false; $('#over').hidden = $('#pausem').hidden = $('#mres').hidden = $('#hud').hidden = true; $('#brief-err').textContent = ''; $('#brief-t').textContent = t || 'Shuru karne se pehle'; };
+const openGame = t => { $('#lobby').hidden = true; $g.hidden = false; $('#brief').hidden = false; $('#over').hidden = $('#pausem').hidden = $('#mres').hidden = $('#hud').hidden = true; $('#brief-err').textContent = ''; $('#brief-pvp').hidden = !(net && net.inMatch); $('#brief-t').textContent = t || 'Shuru karne se pehle'; };
 $('#m-solo').onclick = () => { netClose(); openGame(); };
 const leave = () => { if (G) G.leaving = true; stopGame(); netClose(); enterLobby(user); };
 $('#brief-back').onclick = $('#over-back').onclick = $('#end').onclick = $('#mres-back').onclick = leave;
@@ -313,6 +313,7 @@ $('#begin').onclick = async () => {
   let xr = false; try { xr = !!(navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')); } catch {}
   try { await ensure3D(); await Promise.all(Object.values(GUN).filter(d => d.f).map(d => model(d.f))); initScene(); }
   catch { err.textContent = 'Game files load nahi hue. Internet check karo aur models folder upload hua ya nahi dekho.'; return; }
+  if (net && net.inMatch) { xr = false; err.textContent = 'Insaan pehchanne wala model load ho raha hai (pehli baar 10-20 second lag sakte hain)...'; try { await Promise.race([initDetector(), new Promise((_, r) => setTimeout(r, 40000))]); } catch { DET.failed = true; } err.textContent = ''; addEventListener('deviceorientationabsolute', onAbs, true); }
   if (xr) { /* asli AR: ARCore tracking, camera browser khud dikhata hai (sabse smooth) */
     try {
       const ses = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: ['dom-overlay'], domOverlay: { root: $g } });
@@ -331,7 +332,7 @@ $('#begin').onclick = async () => {
   $('#brief').hidden = true; $('#hud').hidden = false; resize(); startRound(false);
 };
 $('#again').onclick = () => { $('#over').hidden = true; startRound(G && G.xr); };
-function watchGeo() { if (navigator.geolocation) geoId = navigator.geolocation.watchPosition(p => { if (G) G.fastGeo = (p.coords.speed || 0) > 2.5; }, () => {}, { enableHighAccuracy: true }); }
+function watchGeo() { if (navigator.geolocation) geoId = navigator.geolocation.watchPosition(p => { GEO.lat = p.coords.latitude; GEO.lon = p.coords.longitude; if (G) G.fastGeo = (p.coords.speed || 0) > 2.5; }, () => {}, { enableHighAccuracy: true }); }
 
 /* phone ki asli 3D rotation (roll samet): three.js DeviceOrientationControls wala tareeka */
 function onOri(e) {
@@ -360,7 +361,7 @@ function initScene() {
   const ca = new THREE.PerspectiveCamera(60, 1, .05, 120); sc.add(ca);
   const gs = new THREE.Scene(); gs.environment = sc.environment; const gd = new THREE.DirectionalLight(0xffffff, 1.8); gd.position.set(1, 2, 2); gs.add(gd);
   const gc = new THREE.PerspectiveCamera(66, 1, .01, 5); gs.add(gc);
-  S = { r, sc, ca, gs, gc, ray: new THREE.Raycaster(), gun: null, bursts: [], bolts: [], eu: new THREE.Euler(), q0: new THREE.Quaternion(), zee: new THREE.Vector3(0, 0, 1),
+  S = { crates: [], r, sc, ca, gs, gc, ray: new THREE.Raycaster(), gun: null, bursts: [], bolts: [], eu: new THREE.Euler(), q0: new THREE.Quaternion(), zee: new THREE.Vector3(0, 0, 1),
         q1: new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), v: new THREE.Vector3(), fw: new THREE.Vector3(), tv: new THREE.Vector3() };
   O.q = new THREE.Quaternion();
   const T = THREE;
@@ -429,18 +430,19 @@ function fireBolt(d) {
 }
 async function startRound(xr) {
   const w = wp(); if (G) clearWorld(); O.got = O.got && !xr;
-  G = { xr: !!xr, hp: 500, queue: ['scout'], shots: 0, hits: 0, crits: 0, nextWave: 2.5, score: 0, kills: 0, wave: 1, ammo: w.mag, reload: 0, drones: [], last: 0, shot: 0, spawn: 0, rec: 0, flash: 0, lastDmg: -1e9, hudT: 0, t: 0, fast: false, fastGeo: false, over: false, paused: false, ads: false, ready: false, px: null };
+  G = { xr: !!xr, pvp: !!(net && net.inMatch), reserve: w.mag * 2, crateT: 6, hp: 500, queue: ['scout'], shots: 0, hits: 0, crits: 0, nextWave: 2.5, score: 0, kills: 0, wave: 1, ammo: w.mag, reload: 0, drones: [], last: 0, shot: 0, spawn: 0, rec: 0, flash: 0, lastDmg: -1e9, hudT: 0, t: 0, fast: false, fastGeo: false, over: false, paused: false, ads: false, ready: false, px: null };
   if (S.gun && S.gun.parent) S.gun.parent.remove(S.gun); S.gun = await gunObj(w.id); (G.xr ? S.ca : S.gc).add(S.gun); G.ready = true;
   $('#aim').classList.remove('on'); $('#xh').classList.remove('ads'); $('#hint').textContent = ''; buzzStart(); if (bg) bg.mode = 'game'; S.r.setAnimationLoop(frame);
+  if (G.pvp) { G.queue = []; detectLoop(); if (DET.failed) toast('Insaan detection nahi chala: hits count nahi honge'); }
   if (net && net.inMatch) { G.hold = true; netSend({ t: 'ready' }); tryCountdown(); }
 }
-function clearWorld() { for (const d of G.drones) { S.sc.remove(d.g, d.dome); d.bar.remove(); } for (const b of S.bolts) S.sc.remove(b); S.bolts.length = 0; G.drones.length = 0; }
+function clearWorld() { for (const c of S.crates) S.sc.remove(c.g); S.crates.length = 0; for (const d of G.drones) { S.sc.remove(d.g, d.dome); d.bar.remove(); } for (const b of S.bolts) S.sc.remove(b); S.bolts.length = 0; G.drones.length = 0; }
 function stopGame() {
   if (S) { S.r.setAnimationLoop(null); if (G) clearWorld(); const ses = S.r.xr.getSession && S.r.xr.getSession(); if (ses) ses.end().catch(() => {}); S.r.xr.enabled = false; }
   G = null; buzzStop(); if (bg) bg.mode = 'lobby'; $g.classList.remove('xr');
   if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
   if (geoId != null) navigator.geolocation.clearWatch(geoId); geoId = null;
-  removeEventListener('deviceorientation', onOri, true); O.got = false;
+  removeEventListener('deviceorientation', onOri, true); removeEventListener('deviceorientationabsolute', onAbs, true); clearInterval(DET.timer); O.got = false;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 const lvlOf = xp => 1 + Math.floor(Math.sqrt(xp / 150));
@@ -459,7 +461,7 @@ function fire() {
   const w = wp(), now = performance.now();
   if (G.reload || now - G.shot < w.rate) return;
   if (G.ammo <= 0) return reload();
-  G.shot = now; G.ammo--; G.shots++; G.flash = 3; G.rec = G.ads ? .5 : 1; sfx.shot(w.id);
+  G.shot = now; G.ammo--; G.shots++; G.flash = 3; G.rec = G.ads ? .5 : 1; sfx.shot(w.id); if (G.pvp) pvpShot(w);
   S.ca.getWorldDirection(S.fw); S.ray.set(S.ca.position, S.fw);
   const hit = S.ray.intersectObjects(G.drones.map(d => d.prox), false)[0];
   if (hit) {
@@ -469,7 +471,7 @@ function fire() {
   }
   if (G.ammo <= 0) reload();
 }
-function reload() { if (G && !G.reload && G.ammo < wp().mag) { G.reload = wp().rt; sfx.reload(wp()); } }
+function reload() { if (G && !G.reload && G.ammo < wp().mag) { if (G.pvp && G.reserve <= 0) { toast('Ammo khatam! Ammo box dhundho'); return; } G.reload = wp().rt; sfx.reload(wp()); } }
 $('#fire').onpointerdown = e => { e.preventDefault(); held = true; fire(); };
 $('#reload').onclick = reload;
 $('#aim').onclick = () => { if (G) { G.ads = !G.ads; $('#aim').classList.toggle('on', G.ads); $('#xh').classList.toggle('ads', G.ads); } };
@@ -491,9 +493,9 @@ function update(s) {
   } else G.fast = G.fastGeo;
   $('#warn').hidden = !G.fast;
   if (held && w.rate < 200) fire();
-  if (G.reload) { G.reload -= s * 1000; if (G.reload <= 0) { G.reload = 0; G.ammo = w.mag; } }
+  if (G.reload) { G.reload -= s * 1000; if (G.reload <= 0) { G.reload = 0; if (G.pvp) { const take = Math.min(w.mag - G.ammo, G.reserve); G.ammo += take; G.reserve -= take; } else G.ammo = w.mag; } }
   G.spawn -= s; if (!G.hold && G.queue.length && G.drones.length < 3 && G.spawn <= 0) { addDrone(G.queue.shift()); G.spawn = 2.5; }
-  if (!G.hold && !G.queue.length && !G.drones.length && !G.over) { G.nextWave -= s; if (G.nextWave <= 0) { G.wave++; G.queue = waveQueue(G.wave); G.nextWave = 2.5; pop($('#wave'), 'flash'); sfx.wave(); } }
+  if (!G.pvp && !G.hold && !G.queue.length && !G.drones.length && !G.over) { G.nextWave -= s; if (G.nextWave <= 0) { G.wave++; G.queue = waveQueue(G.wave); G.nextWave = 2.5; pop($('#wave'), 'flash'); sfx.wave(); } }
   let dmin = 99;
   for (const d of G.drones) {
     const pos = d.g.position, tv = S.tv, ks = 1 - Math.exp(-.9 * s * d.t.spd);
@@ -551,22 +553,40 @@ function update(s) {
     if (p.z < 1 && Math.abs(x) < .92 && Math.abs(y) < .88) eg.hidden = true;
     else { const m = Math.max(Math.abs(x), Math.abs(y), .001); x = x / m * .9; y = y / m * .84; eg.hidden = false; eg.style.transform = `translate(${(x * .5 + .5) * W}px,${(-y * .5 + .5) * H}px) rotate(${Math.atan2(x, y) / R}deg)`; }
   } else eg.hidden = true;
-  if (G.dead) { G.down -= s; if (G.down <= 0) { G.dead = false; G.hp = 500; G.lastDmg = G.t; $('#cd').textContent = ''; } else $('#cd').textContent = 'Gir gaye! ' + Math.ceil(G.down) + 's'; }
-  else if (G.hp <= 0) { if (!M) endRound(); else if (M.live) { G.dead = true; G.down = 4; G.score = Math.max(0, G.score - 50); for (const m of S.bolts) S.sc.remove(m); S.bolts.length = 0; } }
+  const e2 = $('#edge2'), cr = S.crates[0];
+  if (cr) { const p = S.tv.copy(cr.g.position).project(S.ca); let x = p.x, y = p.y; if (p.z > 1) { x = -x; y = -y; }
+    if (p.z < 1 && Math.abs(x) < .92 && Math.abs(y) < .88) e2.hidden = true; else { const m = Math.max(Math.abs(x), Math.abs(y), .001); x = x / m * .9; y = y / m * .84; e2.hidden = false; e2.style.transform = `translate(${(x * .5 + .5) * W}px,${(-y * .5 + .5) * H}px) rotate(${Math.atan2(x, y) / R}deg)`; } } else e2.hidden = true;
+  if (G.pvp) {
+    G.crateT -= s; if (G.crateT <= 0 && !G.hold && !S.crates.length && G.reserve < w.mag * 4) { addCrate(); G.crateT = rnd(18, 26); toast('Ammo box aaya!'); sfx.wave(); }
+    for (let i = S.crates.length - 1; i >= 0; i--) {
+      const c = S.crates[i]; c.g.rotation.y += s; c.g.position.y = c.y0 + Math.sin(G.t * .003) * .08; S.tv.copy(c.g.position).sub(P).normalize();
+      if (S.tv.dot(S.fw) > Math.cos(9 * R)) c.hold += s; else c.hold = Math.max(0, c.hold - s * 2);
+      if (c.hold >= .6) { G.reserve = Math.min(w.mag * 4, G.reserve + w.mag * 2); burst(c.g.position); sfx.wave(); toast('+' + w.mag * 2 + ' ammo!'); S.sc.remove(c.g); S.crates.splice(i, 1); }
+      else if (G.t - c.born > 40000) { S.sc.remove(c.g); S.crates.splice(i, 1); }
+    }
+  }
+  if (G.dead) { G.down -= s; if (G.down <= 0) { G.dead = false; G.hp = 500; G.lastDmg = G.t; $('#cd').textContent = ''; if (G.pvp) { G.ammo = w.mag; G.reserve = w.mag * 2; } } else $('#cd').textContent = 'Gir gaye! ' + Math.ceil(G.down) + 's'; }
+  else if (G.hp <= 0) { if (!M) endRound(); else if (M.live) { G.dead = true; G.down = 4; if (G.pvp) netSend({ t: 'dead' }); else G.score = Math.max(0, G.score - 50); for (const m of S.bolts) S.sc.remove(m); S.bolts.length = 0; } }
   if (G.t - G.hudT > 100) { G.hudT = G.t; hud(); }
 }
 function hud() {
+  if (G.pvp) {
+    const now = Date.now(), ar = net && net.aimers || {}; for (const k in ar) if (now - ar[k] > 1600) delete ar[k];
+    const danger = M && M.live && !G.dead && Object.keys(ar).length > 0; if (danger && $('#danger').hidden && AC) tone(AC.currentTime, 900, 900, .12, 'square', .08, 0); $('#danger').hidden = !danger;
+    $('#keep').hidden = !(M && M.live && !G.dead && performance.now() - DET.lastSeen > (window.FO_KEEP_MS || 8000));
+  }
   if (M && M.live) {
     const rem = Math.max(0, Math.ceil((M.endAt - Date.now()) / 1000)); $('#tmr').textContent = Math.floor(rem / 60) + ':' + String(rem % 60).padStart(2, '0');
-    if (G.t - M.lastStat > 1000) { M.lastStat = G.t; netSend({ t: 'stat', score: G.score, kills: G.kills }); }
+    if (G.t - M.lastStat > 1000) { M.lastStat = G.t; netSend({ t: 'stat', score: G.score, kills: G.kills, hp: G.hp, lat: GEO.lat, lon: GEO.lon }); }
     if (rem === 0 && !M.timeUp) { M.timeUp = true; G.hold = true; $('#cd').textContent = 'Time up!'; }
   }
   $('#hpnum').textContent = Math.max(0, Math.round(G.hp)); $('#hpfill').style.height = Math.max(0, G.hp) / 5 + '%';
-  $('#wave').textContent = 'Wave ' + G.wave + '   Score ' + G.score;
+  const mine = G.pvp && net && net.sb && net.sb.p.find(p => p[0] === net.id); $('#wave').textContent = G.pvp ? 'Kills ' + (mine ? mine[4] : 0) : 'Wave ' + G.wave + '   Score ' + G.score;
   const low = G.ammo <= Math.ceil(wp().mag * .2); $('#ammo').classList.toggle('low', low); $('#rel').hidden = !(low && !G.reload);
-  $('#ammon').textContent = G.reload ? '...' : G.ammo + '/' + wp().mag; $('#ammofill').style.height = (G.ammo / wp().mag * 100) + '%';
+  $('#ammon').textContent = G.reload ? '...' : G.pvp ? G.ammo + ' / ' + G.reserve : G.ammo + '/' + wp().mag; $('#ammofill').style.height = (G.ammo / wp().mag * 100) + '%';
   let hint = '', best = 1e9;
-  if (!G.drones.length) hint = 'Drones aa rahe hain...';
+  if (G.pvp) hint = crateHint();
+  else if (!G.drones.length) hint = 'Drones aa rahe hain...';
   else {
     for (const d of G.drones) {
       const p = S.tv.copy(d.g.position).project(S.ca);
@@ -579,6 +599,87 @@ function hud() {
   $('#hint').textContent = hint;
 }
 
+
+
+/* ---------- PvP: camera mein insaan pehchano (MediaPipe) + ammo box ---------- */
+const GEO = { lat: null, lon: null }; let COMPASS = null;
+function onAbs(e) {
+  if (e.alpha == null) return; const a = e.alpha * R, b = e.beta * R, g = e.gamma * R, x = -Math.sin(g), y = Math.cos(g) * Math.sin(b);
+  COMPASS = (Math.atan2(x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)) / R + 360) % 360;
+}
+const DET = { lastSeen: performance.now(), aimTo: null, aimT: 0, ready: false, failed: false, persons: [], t: 0, vw: 1, vh: 1, d: null, loading: null, timer: 0 };
+async function initDetector() {
+  if (DET.ready || window.FO_FAKE_DETECT) { DET.ready = true; return; }
+  if (!DET.loading) DET.loading = (async () => {
+    const V = await import('@mediapipe/tasks-vision'), fs = await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    const mk = delegate => V.ObjectDetector.createFromOptions(fs, { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite', delegate }, scoreThreshold: .4, categoryAllowlist: ['person'], runningMode: 'VIDEO' });
+    try { DET.d = await mk('GPU'); } catch { DET.d = await mk('CPU'); }
+    DET.ready = true;
+  })();
+  try { await DET.loading; } catch (e) { DET.loading = null; DET.failed = true; throw e; }
+}
+function detectLoop() {
+  clearInterval(DET.timer);
+  DET.timer = setInterval(() => {
+    if (!G || !G.pvp || G.over || !cam.videoWidth) return; let list = []; const vw = cam.videoWidth, vh = cam.videoHeight;
+    try {
+      if (window.FO_FAKE_DETECT) list = window.FO_FAKE_DETECT(vw, vh);
+      else if (DET.d) list = DET.d.detectForVideo(cam, performance.now()).detections.map(d => ({ x: d.boundingBox.originX, y: d.boundingBox.originY, w: d.boundingBox.width, h: d.boundingBox.height }));
+    } catch {}
+    DET.persons = list; DET.t = performance.now(); DET.vw = vw; DET.vh = vh; if (list.length) DET.lastSeen = DET.t; updateLock(); aimSignal();
+  }, 130);
+}
+function crossPerson() {
+  if (performance.now() - DET.t > 600) return null; const cx = DET.vw / 2, cy = DET.vh / 2;
+  return DET.persons.find(p => cx >= p.x - p.w * .12 && cx <= p.x + p.w * 1.12 && cy >= p.y - p.h * .08 && cy <= p.y + p.h * 1.08) || null;
+}
+const bearing = (a, o, b, p) => { const f1 = a * R, f2 = b * R, dl = (p - o) * R; return (Math.atan2(Math.sin(dl) * Math.cos(f2), Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl)) / R + 360) % 360; };
+const gdist = (a, o, b, p) => { const dy = (b - a) * 111320, dx = (p - o) * 111320 * Math.cos(a * R); return Math.hypot(dx, dy); };
+/* kisko goli lagi: 1v1 mein seedha dushman. Teams mein GPS + compass se andaza (door ke dushman ke liye), warna baari-baari */
+function resolveTarget() {
+  if (!net || !net.sb || !net.room) return null; const f = FMT[net.room.fmt], list = net.sb.p, me = list.find(p => p[0] === net.id);
+  const foes = list.filter(p => p[0] !== net.id && (!f.teams || !me || p[2] !== me[2]) && (p[5] == null || p[5] > 0)); if (!foes.length) return null;
+  let pick = foes[Math.floor(performance.now() / 3000) % foes.length];
+  if (foes.length > 1 && COMPASS != null && GEO.lat != null && foes.every(x => x[6] != null && gdist(GEO.lat, GEO.lon, x[6], x[7]) > 10)) {
+    let best = 1e9; for (const x of foes) { const d = Math.abs(norm(bearing(GEO.lat, GEO.lon, x[6], x[7]) - COMPASS)); if (d < best) { best = d; pick = x; } }
+  }
+  return { id: pick[0], name: pick[1], hp: pick[5] == null ? 500 : pick[5], row: pick };
+}
+function updateLock() {
+  const el = $('#lock'), p = crossPerson(); if (!p || !G || !G.pvp || G.dead) { el.hidden = true; return; }
+  const k = Math.max(innerWidth / DET.vw, innerHeight / DET.vh), ox = (innerWidth - DET.vw * k) / 2, oy = (innerHeight - DET.vh * k) / 2, t = resolveTarget();
+  el.hidden = false; el.style.transform = `translate(${ox + p.x * k}px,${oy + p.y * k}px)`; el.style.width = p.w * k + 'px'; el.style.height = p.h * k + 'px';
+  el.firstChild.textContent = t ? t.name + '  ' + Math.max(0, Math.round(t.hp)) : 'Dushman?'; el.lastChild.firstChild.style.width = t ? Math.max(0, t.hp) / 5 + '%' : '0';
+}
+/* dushman ko batao ki tum use nishane par le rahe ho (uske phone par DANGER dikhta hai) */
+function aimSignal() {
+  const live = G && G.pvp && M && M.live && !G.dead && !G.over, p = live && crossPerson(), t = p && resolveTarget(), to = t ? t.id : null, now = performance.now();
+  if (to !== DET.aimTo) { if (DET.aimTo) netSend({ t: 'aim', to: DET.aimTo, on: false }); DET.aimTo = to; DET.aimT = 0; }
+  if (to && now - DET.aimT > 700) { DET.aimT = now; netSend({ t: 'aim', to, on: true }); }
+}
+function dmgNum(n, crit) {
+  const r = $('#lock').getBoundingClientRect(), e = document.createElement('div'); e.className = 'dn' + (crit ? ' crit' : ''); e.textContent = n;
+  e.style.left = r.left + r.width / 2 + 'px'; e.style.top = Math.max(60, r.top + r.height * .25) + 'px'; $('#hud').appendChild(e); setTimeout(() => e.remove(), 950);
+}
+function pvpShot(w) {
+  if (!DET.ready && !window.FO_FAKE_DETECT) { toast('Detection abhi load ho raha hai...'); return; }
+  const p = crossPerson(); if (!p) return; const t = resolveTarget(); if (!t) return;
+  const head = DET.vh / 2 < p.y + p.h * .22, dmg = Math.round(w.dmg * 2.5 * (head ? 1.6 : 1));
+  netSend({ t: 'hit', to: t.id, dmg, head }); dmgNum(dmg, head); G.hits++; if (head) G.crits++; sfx.hit(head); pop($('#hitm'), 'on'); $('#hitm').classList.toggle('crit', head); t.row[5] = t.hp - dmg;
+}
+function addCrate() {
+  const T = THREE, g = new T.Group(), P = S.ca.position, mat = (c, e) => new T.MeshStandardMaterial({ color: c, metalness: .5, roughness: .5, emissive: e || 0 });
+  S.ca.getWorldDirection(S.fw); const a = Math.atan2(S.fw.z, S.fw.x) + rnd(-2.4, 2.4), d = rnd(4, 7);
+  g.add(new T.Mesh(new T.BoxGeometry(.42, .28, .28), mat(0x2f4a2f))); const st = new T.Mesh(new T.BoxGeometry(.43, .06, .29), mat(0xffc928, 0x7a5a00)); st.position.y = .03; g.add(st);
+  for (let i = -1; i <= 1; i++) { const b = new T.Mesh(new T.CylinderGeometry(.025, .025, .12, 8), mat(0xc9a227)); b.position.set(i * .09, .2, 0); g.add(b); }
+  const beam = new T.Mesh(new T.CylinderGeometry(.18, .18, 3, 12, 1, true), new T.MeshBasicMaterial({ color: 0x35ff9a, transparent: true, opacity: .22, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); beam.position.y = 1.6; g.add(beam);
+  g.position.set(P.x + Math.cos(a) * d, P.y - .5, P.z + Math.sin(a) * d); S.sc.add(g); S.crates.push({ g, hold: 0, born: G.t, y0: g.position.y });
+}
+function crateHint() {
+  const c = S.crates[0]; if (!c) return ''; const p = S.tv.copy(c.g.position).project(S.ca); if (p.z < 1 && Math.abs(p.x) < .95 && Math.abs(p.y) < .95) return 'Ammo box par crosshair rakho';
+  const P = S.ca.position, rel = norm(Math.atan2(c.g.position.x - P.x, -(c.g.position.z - P.z)) / R - Math.atan2(S.fw.x, -S.fw.z) / R);
+  return Math.abs(rel) > 130 ? 'Ammo box: peeche' : rel < 0 ? 'Ammo box: ‹ Left' : 'Ammo box: Right ›';
+}
 
 /* ---------- multiplayer: PeerJS (P2P). Room banane wala = host. Match = sabka score race, sabotage se rival par drone bhejo ---------- */
 const FMT = { ffa: { max: 8, teams: 0 }, '1v1': { max: 2, teams: 2 }, '2v2': { max: 4, teams: 2 }, '4v4': { max: 8, teams: 2 } };
@@ -632,7 +733,7 @@ function hostRoom() { hostBcast({ t: 'room', room: net.room }); }
 const teamCount = t => Object.values(net.room.players).filter(p => p.team === t).length;
 function hostAdd(id, name) {
   const r = net.room, f = FMT[r.fmt]; let team = 0; if (f.teams) team = teamCount(1) <= teamCount(2) ? 1 : 2;
-  r.players[id] = { id, name: String(name || 'Player').slice(0, 16), team, score: 0, kills: 0, ready: false };
+  r.players[id] = { id, name: String(name || 'Player').slice(0, 16), team, score: 0, kills: 0, hp: 500, lat: null, lon: null, ready: false };
 }
 function hostDrop(id) {
   if (!net || !net.host || !net.room.players[id]) return; delete net.room.players[id]; delete net.conns[id];
@@ -648,7 +749,15 @@ function hostMsg(c, m) {
   const p = r.players[id]; if (!p) return;
   if (m.t === 'team' && r.phase === 'lobby' && f.teams && (m.team === 1 || m.team === 2) && p.team !== m.team && teamCount(m.team) < f.max / 2) { p.team = m.team; hostRoom(); }
   else if (m.t === 'ready' && r.phase === 'brief') { p.ready = true; hostCheckReady(); }
-  else if (m.t === 'stat' && r.phase === 'play') { p.score = clampN(m.score, 0, 1e6); p.kills = clampN(m.kills, 0, 1e5); }
+  else if (m.t === 'stat' && r.phase === 'play') { p.hp = clampN(m.hp, 0, 500); p.lat = Math.abs(+m.lat) <= 90 ? +m.lat : null; p.lon = Math.abs(+m.lon) <= 180 ? +m.lon : null; }
+  else if (m.t === 'hit' && r.phase === 'play') {
+    const v = r.players[m.to]; if (!v || v.id === id || (f.teams && v.team === p.team)) return; const now = Date.now(); p.hitT = (p.hitT || []).filter(x => now - x < 1000); if (p.hitT.length >= 12) return; p.hitT.push(now);
+    v.lastBy = id; v.lastAt = now; const msg = { t: 'hit', dmg: clampN(m.dmg, 1, 400), from: p.name, head: !!m.head }; if (v.id === net.id) clientMsg(msg); else try { net.conns[v.id].send(msg); } catch {}
+  }
+  else if (m.t === 'aim' && r.phase === 'play') {
+    const v = r.players[m.to]; if (!v || v.id === id || (f.teams && v.team === p.team)) return; const msg = { t: 'aim', from: id, name: p.name, on: !!m.on }; if (v.id === net.id) clientMsg(msg); else try { net.conns[v.id].send(msg); } catch {}
+  }
+  else if (m.t === 'dead' && r.phase === 'play') { const k = p.lastBy && r.players[p.lastBy]; if (k && Date.now() - p.lastAt < 10000) { k.kills++; k.score += 100; } p.lastBy = null; }
   else if (m.t === 'send' && r.phase === 'play' && r.players[m.to] && (m.type === 'swift' || m.type === 'heavy')) {
     const msg = { t: 'sab', type: m.type, from: p.name }; if (m.to === net.id) clientMsg(msg); else try { net.conns[m.to].send(msg); } catch {}
   }
@@ -656,7 +765,7 @@ function hostMsg(c, m) {
 function hostStart() {
   const r = net.room, ps = Object.values(r.players), f = FMT[r.fmt], msg = $('#room-msg'); msg.textContent = '';
   if (f.teams ? (!ps.some(p => p.team === 1) || !ps.some(p => p.team === 2)) : ps.length < 2) { msg.textContent = f.teams ? 'Dono teams mein kam se kam 1 player chahiye.' : 'Kam se kam 2 players chahiye.'; return; }
-  r.phase = 'brief'; ps.forEach(p => { p.ready = false; p.score = 0; p.kills = 0; }); hostBcast({ t: 'start', dur: r.dur }); hostRoom();
+  r.phase = 'brief'; ps.forEach(p => { p.ready = false; p.score = 0; p.kills = 0; p.hp = 500; p.lastBy = null; }); hostBcast({ t: 'start', dur: r.dur }); hostRoom();
   net.readyTimer = setTimeout(hostGo, 45000);
 }
 function hostCheckReady() { if (net && net.host && net.room.phase === 'brief' && Object.values(net.room.players).every(p => p.ready)) hostGo(); }
@@ -665,8 +774,8 @@ function hostGo() {
   net.sbTimer = setInterval(hostSB, 1000); net.endTimer = setTimeout(hostEnd, (r.dur + 4) * 1000 + 600);
 }
 function plist() {
-  const me = net.room.players[net.id]; if (me && G) { me.score = G.score; me.kills = G.kills; }
-  return Object.values(net.room.players).map(p => [p.id, p.name, p.team, p.score, p.kills]);
+  const me = net.room.players[net.id]; if (me && G) { me.hp = G.hp; me.lat = GEO.lat; me.lon = GEO.lon; }
+  return Object.values(net.room.players).map(p => [p.id, p.name, p.team, p.score, p.kills, Math.max(0, Math.round(p.hp)), p.lat, p.lon]);
 }
 function hostSB() { hostBcast({ t: 'sb', p: plist() }); }
 function hostEnd() { clearInterval(net.sbTimer); net.room.phase = 'done'; hostBcast({ t: 'end', p: plist(), fmt: net.room.fmt }); }
@@ -674,7 +783,9 @@ function hostEnd() { clearInterval(net.sbTimer); net.room.phase = 'done'; hostBc
 function clientMsg(m) {
   if (!net || !m) return;
   if (m.t === 'room') { net.room = m.room; if (m.room.phase === 'lobby') { if ($('#t-room').hidden) tab('room'); renderRoom(); } }
-  else if (m.t === 'start') { net.inMatch = true; net.go = null; M = { live: false, running: false, lastStat: 0 }; openGame('Match shuru hone wala hai'); }
+  else if (m.t === 'hit') { if (G && G.pvp && M && M.live && !G.dead && !G.over) { G.hp -= clampN(m.dmg, 1, 400); G.lastDmg = G.t; G.dmgFlash = 1; sfx.hurt(); if (navigator.vibrate) navigator.vibrate(70); pop($('#dmg'), 'on'); toast(String(m.from).slice(0, 16) + ' ne shoot kiya!'); } }
+  else if (m.t === 'aim') { net.aimers = net.aimers || {}; if (m.on) net.aimers[m.from] = Date.now(); else delete net.aimers[m.from]; }
+  else if (m.t === 'start') { net.inMatch = true; $('#brief-pvp').hidden = false; net.go = null; M = { live: false, running: false, lastStat: 0 }; openGame('Match shuru hone wala hai'); }
   else if (m.t === 'go') { net.go = m; tryCountdown(); }
   else if (m.t === 'sb') { net.sb = m; drawSB(); }
   else if (m.t === 'sab') { if (G && M && M.live && !G.over && G.drones.length < 5) { addDrone(m.type === 'heavy' ? 'heavy' : 'swift'); toast(String(m.from).slice(0, 16) + ' ne ' + m.type + ' drone bheja!'); } }
@@ -710,7 +821,7 @@ function sabotage() {
 function drawSB() {
   if (!net || !net.sb) return; const f = FMT[net.room.fmt], p = net.sb.p.slice().sort((a, b) => b[3] - a[3]); let h = '';
   if (f.teams) { const t = [0, 0, 0]; p.forEach(x => t[x[2]] += x[3]); h += `<div class="tt"><span style="color:${TEAM[1].c}">${TEAM[1].n} ${t[1]}</span><span style="color:${TEAM[2].c}">${TEAM[2].n} ${t[2]}</span></div>`; }
-  h += p.map(x => `<div class="${x[0] === net.id ? 'me' : ''}"><span><i style="background:${f.teams ? TEAM[x[2]].c : '#aaa'}"></i>${esc(x[1])}</span><span>${x[3]}</span></div>`).join('');
+  h += p.map(x => `<div class="${x[0] === net.id ? 'me' : ''}"><span><i style="background:${f.teams ? TEAM[x[2]].c : '#aaa'}"></i>${esc(x[1])}</span><span>${x[4]}K ${x[5] == null ? '' : x[5]}</span></div>`).join('');
   $('#sb').innerHTML = h;
 }
 function showResults(m) {
@@ -721,7 +832,7 @@ function showResults(m) {
     win = t[me[2]] > t[3 - me[2]]; title = t[1] === t[2] ? 'Draw!' : win ? 'Tumhari team jeet gayi!' : 'Tumhari team haar gayi';
     rows += `<tr><td style="color:${TEAM[1].c}">${TEAM[1].n} team</td><td>${t[1]}</td></tr><tr><td style="color:${TEAM[2].c}">${TEAM[2].n} team</td><td>${t[2]}</td></tr>`;
   } else { win = p[0][0] === net.id; title = win ? 'Tum jeet gaye!' : esc(p[0][1]) + ' jeet gaya'; }
-  rows += p.map((x, i) => `<tr class="${x[0] === net.id ? 'me' : ''}"><td>${i + 1}. ${esc(x[1])} (${x[4]} drones)</td><td>${x[3]}</td></tr>`).join('');
+  rows += p.map((x, i) => `<tr class="${x[0] === net.id ? 'me' : ''}"><td>${i + 1}. ${esc(x[1])} (${x[4]} kills)</td><td>${x[3]}</td></tr>`).join('');
   const earned = Math.floor(me[3] / 4) + (win ? 100 : 0), xp = me[3] + me[4] * 10; prof.coins += earned; prof.xp = (prof.xp || 0) + xp; prof.best = Math.max(prof.best, me[3]); saveProf();
   $('#mres-t').textContent = title; $('#mres-s').innerHTML = `<table class="rtab">${rows}</table><small class="dim">Coins +${earned}${win ? ' (jeet ka bonus)' : ''}, XP +${xp}</small>`; $('#mres').hidden = false;
 }

@@ -117,3 +117,14 @@ select{width:100%;margin-top:4px;padding:12px;background:#071a3d;border:1px soli
 #toast.on{animation:fade 2.6s ease-out}
 .rtab{width:100%;border-collapse:collapse;margin:10px 0 14px}.rtab td{padding:4px 6px}.rtab td:last-child{text-align:right;font-family:"Chakra Petch";font-weight:700}
 .rtab tr.me{color:var(--acc)}
+#lock{position:absolute;left:0;top:0;border:2px solid #ff3a2e;border-radius:4px;box-shadow:0 0 8px #ff3a2e88;pointer-events:none}
+#lock b{position:absolute;left:0;bottom:100%;margin-bottom:12px;font:700 12px "Chakra Petch";color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap}
+#lock .lhp{position:absolute;left:0;right:0;bottom:100%;margin-bottom:3px;height:7px;background:#000a;border:1px solid #fff7;border-radius:4px;overflow:hidden}
+#lock .lhp i{display:block;height:100%;background:#ff4d3a}
+#edge2{position:absolute;left:0;top:0;width:0;height:0;margin:-12px 0 0 -12px;border:12px solid transparent;border-bottom:22px solid #35ff9a;filter:drop-shadow(0 0 4px #000)}
+#danger{position:absolute;left:50%;top:40%;transform:translateX(-50%);font:700 1.4rem "Chakra Petch";letter-spacing:3px;color:#ff3a2e;text-shadow:0 0 10px #ff3a2e,0 2px 4px #000;animation:blink .5s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+#keep{position:absolute;left:64px;top:14px;background:#1fae5a;color:#fff;font:600 11px "Chakra Petch";letter-spacing:.5px;padding:3px 10px;border-radius:4px;text-transform:uppercase}
+.dn{position:absolute;transform:translateX(-50%);font:700 24px "Chakra Petch";color:#fff;text-shadow:0 2px 6px #000;pointer-events:none;animation:floatup .9s ease-out forwards}
+.dn.crit{color:#ff4d4d;font-size:32px}
+@keyframes floatup{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-70px}}
