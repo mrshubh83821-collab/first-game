@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=r11">
+<link rel="stylesheet" href="style.css?v=r12">
 </head>
 <body>
 
@@ -93,7 +93,7 @@
     <button id="pause" class="round" aria-label="Pause">II</button>
     <div id="hpbar"><i id="hpfill"></i></div><span id="hpnum"></span>
     <span id="wave"></span>
-    <div id="danger" hidden>DANGER</div><div id="keep" hidden>Dushman ko camera mein rakho</div><div id="lock" hidden><b></b><div class="lhp"><i></i></div></div><div id="edge2" hidden></div><div id="tmr"></div><div id="sb"></div><div id="cd"></div><div id="toast"></div>
+    <div id="kf"></div><div id="danger" hidden>DANGER</div><div id="keep" hidden>Dushman ko camera mein rakho</div><div id="lock" hidden><b></b><div class="lhp"><i></i></div></div><div id="edge2" hidden></div><div id="tmr"></div><div id="sb"></div><div id="cd"></div><div id="toast"></div>
     <div id="warn" hidden>Ruko. Chalte hue ya gaadi mein mat khelo.</div>
     <button id="aim" class="round">AIM</button>
     <button id="reload" class="round" aria-label="Reload">&#8635;</button>
@@ -111,7 +111,8 @@
   </div></div>
   <div id="pausem" class="overlay" hidden><div class="card"><h2>Pause</h2>
     <button id="resume" class="primary">Resume</button><button id="end" class="ghost">End run</button></div></div>
-  <div id="mres" class="overlay" hidden><div class="card"><h2 id="mres-t"></h2><div id="mres-s"></div><button id="mres-back" class="primary">Lobby</button></div></div>
+  <div id="mres" class="overlay" hidden><div class="res"><h2 id="mres-t" class="banner"></h2><div id="mres-sub" class="rsub"></div><div id="mres-s"></div>
+    <div class="rbtns"><button id="mres-again" class="primary" hidden>Rematch</button><button id="mres-back" class="ghost">Lobby</button></div></div></div>
   <div id="over" class="overlay" hidden><div class="card"><h2 id="over-t"></h2><div id="over-s"></div>
     <button id="again" class="primary">Phir khelo</button><button id="over-back" class="ghost">Lobby</button></div></div>
   <div id="rot" class="overlay"><div class="card"><h2>Phone ko landscape mein ghumao</h2></div></div>
@@ -134,6 +135,6 @@
 </div></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","@mediapipe/tasks-vision":"https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm","peerjs":"https://cdn.jsdelivr.net/npm/peerjs@1.5.4/+esm","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=r11"></script>
+<script type="module" src="app.js?v=r12"></script>
 </body>
 </html>

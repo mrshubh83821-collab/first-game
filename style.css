@@ -128,3 +128,14 @@ select{width:100%;margin-top:4px;padding:12px;background:#071a3d;border:1px soli
 .dn{position:absolute;transform:translateX(-50%);font:700 24px "Chakra Petch";color:#fff;text-shadow:0 2px 6px #000;pointer-events:none;animation:floatup .9s ease-out forwards}
 .dn.crit{color:#ff4d4d;font-size:32px}
 @keyframes floatup{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-70px}}
+#kf{position:absolute;left:64px;top:44px;font:600 12px "Chakra Petch";pointer-events:none}#kf div{background:#0009;padding:2px 8px;border-radius:4px;margin-bottom:3px;animation:fade 4.5s ease-out forwards}#kf .me{border-left:3px solid var(--acc)}
+#mres{z-index:30;background:rgba(4,10,24,.9)}#mres.win{background:radial-gradient(circle at 50% 30%,#1f6a3a,#05140d 75%)}#mres.lose{background:radial-gradient(circle at 50% 30%,#7a1f1f,#150505 75%)}#mres.draw{background:radial-gradient(circle at 50% 30%,#3a4660,#080c14 75%)}
+.res{width:min(520px,96vw);max-height:96vh;overflow:auto;text-align:center}
+.banner{font:italic 700 clamp(3rem,13vw,5.5rem) "Chakra Petch";letter-spacing:4px;margin:0;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+#mres.win .banner{color:#ffd54a;text-shadow:0 0 24px #ffb300,0 4px 0 #8a5a00}#mres.lose .banner{color:#ff4d4d;text-shadow:0 0 24px #b00,0 4px 0 #500}#mres.draw .banner{color:#cfd8ea;text-shadow:0 4px 0 #445}
+.rsub{color:var(--dim);margin:2px 0 8px}
+@keyframes pop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+.res .rtab{background:#0006;border-radius:8px;text-align:left}.res .rtab td:nth-child(n+2){text-align:center;font-family:"Chakra Petch";font-weight:700}.res .rtab tr.h td{color:var(--dim);font:600 12px "Chakra Petch"}
+.rtab tr.tt td{border-top:1px solid #fff2}.rtab i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.rwd{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin:8px 0 12px;color:var(--dim)}.rwd b{color:var(--acc);font-family:"Chakra Petch"}.rwd .up{color:#ffd54a;font-weight:700}
+.rbtns{display:flex;gap:10px}.rbtns button{flex:1;margin:0}
